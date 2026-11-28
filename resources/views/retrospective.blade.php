@@ -70,6 +70,18 @@
                 </table>
             </div>
         </section>
+        <section class="card issues">
+            <h3 class="section-title">Completed by assignee</h3>
+            <p class="section-copy">Completion and story points use the milestone due date. Assignees reflect current GitLab assignments.</p>
+            @foreach($rows as $row)
+                <h4 class="mt-4 mb-2 font-semibold">{{ $row['milestone']['title'] }}</h4>
+                @if($row['points'] !== null)
+                    <x-completed-by-assignee :groups="$row['completedByAssignee']" />
+                @else
+                    <p class="muted">Unable to load issue history.</p>
+                @endif
+            @endforeach
+        </section>
     @elseif($selected !== [] && !$error)
         <p>No eligible milestones match the selection.</p>
     @endif

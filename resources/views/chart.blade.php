@@ -36,6 +36,10 @@
         <div class="chart-wrap"><svg id="burndown" class="chart" role="img" aria-label="Burndown chart"></svg></div>
         <div class="legend"><span><i class="dot" style="background:#6d45e6"></i>Actual remaining</span><span><i class="dot" style="background:#c8cedb"></i>Ideal trajectory</span></div>
     </section>
+    <section class="card issues">
+        <h3 class="section-title">Completed by assignee</h3>
+        <x-completed-by-assignee :groups="$completedByAssignee" />
+    </section>
     @if($chart['dailyChanges'] !== [])
         <section class="card issues">
             <h3 class="section-title">Daily changes</h3>

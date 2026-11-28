@@ -36,9 +36,17 @@ class GitLabClient
         return $this->get('/projects/'.rawurlencode($project).'/milestones/'.$milestoneId);
     }
 
-    public function milestoneIssues(string $project, int $milestoneId): array
+    public function milestoneIssues(string $project, int $milestoneId, bool $cached = false): array
     {
-        return $this->all('/projects/'.rawurlencode($project).'/milestones/'.$milestoneId.'/issues');
+        $path = '/projects/'.rawurlencode($project).'/milestones/'.$milestoneId.'/issues';
+
+        if (! $cached) {
+            return $this->all($path);
+        }
+
+        $key = 'gitlab:milestone-issues:'.hash('sha256', implode("\n", [$this->baseUrl, $this->token, $path]));
+
+        return Cache::remember($key, 60, fn (): array => $this->all($path));
     }
 
     public function issueLabelEvents(string $project, int $issueIid, ?string $updatedAt = null): array

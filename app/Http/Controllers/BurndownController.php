@@ -44,13 +44,14 @@ class BurndownController extends Controller
                 $burndownSettings['completedLabels'],
                 $burndownSettings['workdays'],
             );
+            $completedByAssignee = $calculator->completedByAssignee($issues, $burndownSettings['completedLabels']);
         } catch (Throwable $e) {
             return redirect()->route('burndown.index')->withErrors(['chart' => $e->getMessage()]);
         }
 
         $healthCheck = $calculator->healthCheck($issues, $burndownSettings['completedLabels']);
 
-        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck'));
+        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee'));
     }
 
     public function retrospective(Request $request, BurndownCalculator $calculator): View
@@ -78,7 +79,15 @@ class BurndownController extends Controller
 
                 try {
                     $issues = $this->issuesWithHistory($client, (int) $milestone['id']);
-                    $rows[] = ['milestone' => $milestone, 'points' => $calculator->retrospective($milestone, $issues, $settings['completedLabels'])];
+                    $rows[] = [
+                        'milestone' => $milestone,
+                        'points' => $calculator->retrospective($milestone, $issues, $settings['completedLabels']),
+                        'completedByAssignee' => $calculator->completedByAssignee(
+                            $issues,
+                            $settings['completedLabels'],
+                            CarbonImmutable::parse($milestone['due_date'])->startOfDay(),
+                        ),
+                    ];
                 } catch (Throwable $exception) {
                     report($exception);
                     $rows[] = ['milestone' => $milestone, 'points' => null];
@@ -96,7 +105,7 @@ class BurndownController extends Controller
     {
         $project = $this->project();
         $issues = array_filter(
-            $client->milestoneIssues($project, $milestone),
+            $client->milestoneIssues($project, $milestone, cached: true),
             fn (array $issue): bool => ! $this->hasConfiguredLabel($issue, config('services.gitlab.ignored_issue_labels')),
         );
 

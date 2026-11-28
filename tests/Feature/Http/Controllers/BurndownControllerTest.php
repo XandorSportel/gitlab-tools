@@ -1,0 +1,85 @@
+<?php
+
+namespace Tests\Feature\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class BurndownControllerTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_burndown_shows_completed_issues_by_assignee_during_a_sprint(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 25)->setTime(12, 0));
+        $this->fakeGitLabSprint('2026-11-24', '2026-11-24');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('burndown.show', ['milestone' => 10]))
+            ->assertOk()
+            ->assertSeeTextInOrder(['Completed by assignee', 'Alex', '1 issue', '5 story points', 'Assigned story'])
+            ->assertSeeTextInOrder(['Shared', '1 issue', '0 story points', 'Shared fix', 'Alex, Sam'])
+            ->assertSeeTextInOrder(['Unassigned', '1 issue', '2.5 story points', 'Unassigned fix']);
+    }
+
+    public function test_retrospective_shows_only_work_completed_by_the_milestone_due_date(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 30)->setTime(12, 0));
+        $this->fakeGitLabSprint('2026-11-28', '2026-11-27');
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('retrospective.index', ['milestones' => [10]]))
+            ->assertOk()
+            ->assertSeeTextInOrder(['Completed by assignee', 'Sprint fixture', 'Alex', '1 issue', '3 story points', 'Assigned story'])
+            ->assertSeeText('Shared fix')
+            ->assertDontSeeText('Unassigned fix');
+
+        $row = $response->viewData('rows')[0];
+        $this->assertSame(3.0, $row['points']['completed']);
+        $this->assertSame([1, 'shared'], array_keys($row['completedByAssignee']));
+    }
+
+    private function fakeGitLabSprint(string $closedAt, string $estimateChangedAt): void
+    {
+        $this->withoutVite();
+        config([
+            'services.gitlab.url' => 'https://gitlab.example.com',
+            'services.gitlab.project' => '123',
+            'services.gitlab.token' => 'testing',
+            'services.gitlab.completed_labels' => ['Done'],
+            'services.gitlab.ignored_issue_labels' => [],
+        ]);
+
+        $project = 'https://gitlab.example.com/api/v4/projects/123';
+        $milestone = ['id' => 10, 'title' => 'Sprint fixture', 'start_date' => '2026-11-20', 'due_date' => '2026-11-26'];
+        $alex = ['id' => 1, 'name' => 'Alex'];
+        $sam = ['id' => 2, 'name' => 'Sam'];
+        $issues = [
+            ['iid' => 1, 'title' => 'Assigned story', 'state' => 'opened', 'labels' => ['SP-5', 'Done'], 'assignees' => [$alex]],
+            ['iid' => 2, 'title' => 'Shared fix', 'state' => 'closed', 'closed_at' => '2026-11-23', 'assignees' => [$alex, $sam]],
+            ['iid' => 3, 'title' => 'Unassigned fix', 'state' => 'closed', 'closed_at' => $closedAt, 'labels' => ['SP-2.5']],
+        ];
+
+        Http::preventStrayRequests();
+        Http::fake([
+            $project.'/milestones?*' => Http::response([$milestone]),
+            $project.'/milestones/10' => Http::response($milestone),
+            $project.'/milestones/10/issues?*' => Http::response(array_map(
+                fn (array $issue): array => $issue + ['created_at' => '2026-11-20', 'web_url' => 'https://gitlab.example.com/issues/'.$issue['iid']],
+                $issues,
+            )),
+            $project.'/issues/1/resource_label_events?*' => Http::response([
+                ['created_at' => '2026-11-20', 'action' => 'add', 'label' => ['name' => 'SP-3']],
+                ['created_at' => '2026-11-22', 'action' => 'add', 'label' => ['name' => 'Done']],
+                ['created_at' => $estimateChangedAt, 'action' => 'remove', 'label' => ['name' => 'SP-3']],
+                ['created_at' => $estimateChangedAt, 'action' => 'add', 'label' => ['name' => 'SP-5']],
+            ]),
+            $project.'/issues/2/resource_label_events?*' => Http::response([]),
+            $project.'/issues/3/resource_label_events?*' => Http::response([
+                ['created_at' => '2026-11-20', 'action' => 'add', 'label' => ['name' => 'SP-2.5']],
+            ]),
+        ]);
+    }
+}

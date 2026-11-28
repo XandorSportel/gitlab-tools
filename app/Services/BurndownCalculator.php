@@ -36,6 +36,53 @@ class BurndownCalculator
         return compact('planned', 'completed', 'remaining');
     }
 
+    /**
+     * @return array<int|string, array{name: string, points: float, issues: list<array{iid: int, title: string, web_url: string, points: float, sharedWith: list<string>}>}>
+     */
+    public function completedByAssignee(array $issues, array $completedLabels, ?CarbonImmutable $asOf = null): array
+    {
+        $groups = [];
+
+        foreach ($issues as $issue) {
+            if ($asOf === null) {
+                $completed = $this->isCompleted($issue, $completedLabels);
+            } else {
+                $completed = CarbonImmutable::parse($issue['created_at'])->startOfDay()->lte($asOf)
+                    && $this->isCompletedAt($issue, $asOf, $completedLabels);
+            }
+
+            if (! $completed) {
+                continue;
+            }
+
+            $assignees = $issue['assignees'] ?? (isset($issue['assignee']) ? [$issue['assignee']] : []);
+            [$key, $name] = match (count($assignees)) {
+                0 => ['unassigned', 'Unassigned'],
+                1 => [$assignees[0]['id'], $assignees[0]['name']],
+                default => ['shared', 'Shared'],
+            };
+            $points = $asOf === null
+                ? $this->value($issue, 'story_points')
+                : $this->valueAtDate($issue, 'story_points', $asOf);
+
+            $groups[$key] ??= ['name' => $name, 'points' => 0.0, 'issues' => []];
+            $groups[$key]['points'] += $points;
+            $groups[$key]['issues'][] = [
+                'iid' => $issue['iid'],
+                'title' => $issue['title'],
+                'web_url' => $issue['web_url'],
+                'points' => $points,
+                'sharedWith' => $key === 'shared' ? array_column($assignees, 'name') : [],
+            ];
+        }
+
+        uksort($groups, fn (int|string $first, int|string $second): int => is_string($first) <=> is_string($second)
+            ?: strnatcasecmp($groups[$first]['name'], $groups[$second]['name'])
+            ?: $first <=> $second);
+
+        return $groups;
+    }
+
     /** @return array{missing: list<array>, conflicting: list<array>, openCompleted: list<array>} */
     public function healthCheck(array $issues, array $completedLabels): array
     {
