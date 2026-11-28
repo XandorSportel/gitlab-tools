@@ -37,7 +37,7 @@ class BurndownCalculator
     }
 
     /**
-     * @return array<int|string, array{name: string, points: float, issues: list<array{iid: int, title: string, web_url: string, points: float, sharedWith: list<string>}>}>
+     * @return array<int|string, array{name: string, points: float, issues: list<array{iid: int, title: string, web_url: string, points: float, completedOn: ?string, sharedWith: list<string>}>}>
      */
     public function completedByAssignee(array $issues, array $completedLabels, ?CarbonImmutable $asOf = null): array
     {
@@ -72,6 +72,7 @@ class BurndownCalculator
                 'title' => $issue['title'],
                 'web_url' => $issue['web_url'],
                 'points' => $points,
+                'completedOn' => $this->completedOn($issue, $completedLabels, $asOf),
                 'sharedWith' => $key === 'shared' ? array_column($assignees, 'name') : [],
             ];
         }
@@ -81,6 +82,41 @@ class BurndownCalculator
             ?: $first <=> $second);
 
         return $groups;
+    }
+
+    /** @param list<string> $completedLabels */
+    private function completedOn(array $issue, array $completedLabels, ?CarbonImmutable $asOf): ?string
+    {
+        $completedLabels = array_map(mb_strtolower(...), $completedLabels);
+        $currentLabels = array_map(mb_strtolower(...), $issue['labels'] ?? []);
+        $dates = [];
+
+        foreach ($issue['label_events'] ?? [] as $event) {
+            $label = mb_strtolower($event['label']['name'] ?? '');
+            if (! in_array($label, $completedLabels, true) || ($asOf === null && ! in_array($label, $currentLabels, true))) {
+                continue;
+            }
+
+            $date = CarbonImmutable::parse($event['created_at'])->startOfDay();
+            if ($asOf !== null && $date->gt($asOf)) {
+                continue;
+            }
+
+            if ($event['action'] === 'add') {
+                $dates[$label] = $date->toDateString();
+            } elseif ($event['action'] === 'remove') {
+                unset($dates[$label]);
+            }
+        }
+
+        if (isset($issue['closed_at']) && ($asOf !== null || ($issue['state'] ?? null) === 'closed')) {
+            $closedOn = CarbonImmutable::parse($issue['closed_at'])->startOfDay();
+            if ($asOf === null || $closedOn->lte($asOf)) {
+                $dates[] = $closedOn->toDateString();
+            }
+        }
+
+        return $dates === [] ? null : min($dates);
     }
 
     /** @return array{missing: list<array>, conflicting: list<array>, openCompleted: list<array>} */

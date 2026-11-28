@@ -13,6 +13,9 @@
                 <span class="muted">#{{ $issue['iid'] }}</span>
                 <div class="min-w-0 break-words">
                     <a href="{{ $issue['web_url'] }}" target="_blank" rel="noopener">{{ $issue['title'] }}</a>
+                    @if($issue['completedOn'])
+                        <div class="muted">Completed on <time datetime="{{ $issue['completedOn'] }}">{{ $issue['completedOn'] }}</time></div>
+                    @endif
                     @if($issue['sharedWith'] !== [])
                         <div class="muted">{{ implode(', ', $issue['sharedWith']) }}</div>
                     @endif

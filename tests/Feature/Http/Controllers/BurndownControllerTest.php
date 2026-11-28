@@ -19,9 +19,9 @@ class BurndownControllerTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('burndown.show', ['milestone' => 10]))
             ->assertOk()
-            ->assertSeeTextInOrder(['Completed by assignee', 'Alex', '1 issue', '5 story points', 'Assigned story'])
-            ->assertSeeTextInOrder(['Shared', '1 issue', '0 story points', 'Shared fix', 'Alex, Sam'])
-            ->assertSeeTextInOrder(['Unassigned', '1 issue', '2.5 story points', 'Unassigned fix']);
+            ->assertSeeTextInOrder(['Completed by assignee', 'Alex', '1 issue', '5 story points', 'Assigned story', 'Completed on 2026-11-22'])
+            ->assertSeeTextInOrder(['Shared', '1 issue', '0 story points', 'Shared fix', 'Completed on 2026-11-23', 'Alex, Sam'])
+            ->assertSeeTextInOrder(['Unassigned', '1 issue', '2.5 story points', 'Unassigned fix', 'Completed on 2026-11-24']);
     }
 
     public function test_retrospective_shows_only_work_completed_by_the_milestone_due_date(): void
