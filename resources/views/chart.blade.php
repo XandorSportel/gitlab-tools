@@ -19,7 +19,7 @@
         <div class="stat"><span>Completed</span><strong>{{ $chart['completed'] }}</strong></div>
         <div class="stat"><span>Remaining</span><strong>{{ $chart['remaining'] }}</strong></div>
         <div class="stat"><span>Scope added</span><strong>+{{ $chart['scope_added'] }}</strong></div>
-        <div class="stat"><span>Ideal remaining today</span><strong>{{ $chart['idealToday'] ?? '—' }}</strong></div>
+        <div class="stat"><span>Ideal remaining today</span><strong>{{ isset($chart['idealToday']) ? floor($chart['idealToday']) : '—' }}</strong></div>
     </div>
     <section class="card">
         <h3 class="section-title">Burndown trajectory</h3>

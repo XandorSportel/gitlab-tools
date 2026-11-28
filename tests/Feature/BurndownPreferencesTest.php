@@ -40,7 +40,7 @@ class BurndownPreferencesTest extends TestCase
 
         $this->actingAs($user)->get($chart)
             ->assertOk()
-            ->assertSeeHtml('<span>Ideal remaining today</span><strong>2.5</strong>');
+            ->assertSeeHtml('<span>Ideal remaining today</span><strong>2</strong>');
 
         $this->from($settings)->patch(route('settings.burndown.update'), [
             'workdays' => [1, 2, 3, 4, 5], 'completed_labels' => 'Done', 'hide_chart_text' => '1',
@@ -52,7 +52,7 @@ class BurndownPreferencesTest extends TestCase
             ->assertDontSeeText('Daily remaining work compared with the ideal trajectory.')
             ->assertDontSeeText('Working days')
             ->assertDontSeeText('Completion labels')
-            ->assertSeeHtml('<span>Ideal remaining today</span><strong>2.5</strong>')
+            ->assertSeeHtml('<span>Ideal remaining today</span><strong>2</strong>')
             ->assertSeeInOrder(['All milestones', 'Measure by', 'Initial scope', 'Burndown trajectory', 'id="burndown"', 'Daily changes'], false);
 
         $this->delete(route('settings.burndown.reset'))->assertRedirect($settings);
