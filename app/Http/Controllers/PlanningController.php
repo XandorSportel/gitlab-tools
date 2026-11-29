@@ -7,6 +7,7 @@ use App\Models\PlanningTaskTemplate;
 use App\Models\User;
 use App\Services\PlanningSprint;
 use App\Services\PlanningTaskCompletion;
+use App\Services\PlanningTaskCreation;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class PlanningController extends Controller
         return view('planning.create', compact('gitLabIssue', 'assignableUsers', 'taskTemplates', 'suggestedTitle'));
     }
 
-    public function store(Request $request, PlanningSprint $sprint, ?int $issue = null): RedirectResponse
+    public function store(Request $request, PlanningSprint $sprint, PlanningTaskCreation $creation, ?int $issue = null): RedirectResponse
     {
         $validated = $this->validateTask($request, $issue === null);
 
@@ -53,19 +54,11 @@ class PlanningController extends Controller
             $sprint->findIssue($request->user(), $issue);
         }
 
-        DB::transaction(function () use ($request, $validated, $issue, $sprint): void {
-            $task = new PlanningTask([
-                'title' => $validated['title'],
-                'description' => $validated['description'] ?? null,
-                ...Arr::only($validated, ['gitlab_url']),
-            ]);
-            if ($issue !== null) {
-                $task->issue()->associate($sprint->localIssue($issue));
-            }
-            $task->creator()->associate($request->user());
-            $task->save();
-            $task->assignees()->attach($validated['assignee_ids'] ?? []);
-        });
+        DB::transaction(fn () => $creation->create(
+            $request->user(),
+            $validated,
+            $issue === null ? null : $sprint->localIssue($issue),
+        ));
 
         return redirect()->route($issue === null ? 'planning.tasks.index' : 'planning.index')->with('status', 'Task added.');
     }

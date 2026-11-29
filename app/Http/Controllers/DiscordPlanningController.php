@@ -7,6 +7,7 @@ use App\Models\PlanningIssue;
 use App\Services\GitLabClient;
 use App\Services\PlanningSprint;
 use App\Services\PlanningTaskCompletion;
+use App\Services\PlanningTaskCreation;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,8 @@ class DiscordPlanningController extends Controller
             'page' => $page,
             'hasNext' => $page < $lastPage,
             'canComplete' => $request->user()->can('edit planning tasks'),
+            'canCreate' => $request->user()->can('create planning tasks'),
+            'canDelete' => $request->user()->can('delete planning tasks'),
         ]);
     }
 
@@ -74,6 +77,42 @@ class DiscordPlanningController extends Controller
         });
 
         return response()->json(['completed' => true]);
+    }
+
+    public function store(Request $request, string $number, PlanningSprint $sprint, PlanningTaskCreation $creation): JsonResponse
+    {
+        abort_unless($request->user()->can('create planning tasks'), 403);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+        ]);
+        $issue = $this->findIssue($number);
+
+        $task = DB::transaction(fn () => $creation->create(
+            $request->user(),
+            $validated,
+            $sprint->localIssue((int) $issue['id']),
+        ));
+
+        return DiscordPlanningTaskResource::make($task)->response()->setStatusCode(201);
+    }
+
+    public function destroy(Request $request, string $number, string $task, PlanningSprint $sprint): JsonResponse
+    {
+        abort_unless($request->user()->can('delete planning tasks'), 403);
+
+        $taskId = filter_var($task, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($taskId === false, 404);
+
+        $issue = $this->localIssue($sprint, $this->findIssue($number));
+        abort_if($issue === null, 404);
+
+        DB::transaction(function () use ($issue, $taskId): void {
+            $issue->tasks()->whereKey($taskId)->lockForUpdate()->firstOrFail()->delete();
+        });
+
+        return response()->json(['deleted' => true]);
     }
 
     private function findIssue(string $number): array

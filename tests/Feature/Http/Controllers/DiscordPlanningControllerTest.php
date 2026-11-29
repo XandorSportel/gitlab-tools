@@ -92,6 +92,50 @@ class DiscordPlanningControllerTest extends TestCase
         Http::assertSent(fn ($request): bool => $request->method() === 'GET');
     }
 
+    public function test_bot_can_create_tasks_with_the_linked_user_as_creator(): void
+    {
+        $user = $this->configureBot();
+        $endpoint = '/api/v1/discord/issues/21/tasks';
+        $this->postJson($endpoint, ['title' => 'Review'])->assertForbidden();
+        $user->givePermissionTo('create planning tasks');
+
+        Http::fake([
+            'https://gitlab.example/api/v4/projects/99/issues/21' => Http::response(['id' => 1021, 'iid' => 21, 'title' => 'Issue']),
+        ]);
+
+        $this->postJson($endpoint, ['title' => ' '])->assertUnprocessable()->assertJsonValidationErrors('title');
+        $this->postJson($endpoint, ['title' => 'Review', 'description' => 'Check the plan'])->assertCreated()
+            ->assertJsonPath('data.title', 'Review');
+
+        $task = PlanningTask::query()->sole();
+        $this->assertSame($user->id, $task->created_by);
+        $this->assertSame('Check the plan', $task->description);
+        $this->assertEquals(1021, $task->issue->gitlab_issue_id);
+        Http::assertSentCount(1);
+    }
+
+    public function test_bot_can_only_delete_tasks_from_the_requested_issue_with_permission(): void
+    {
+        $user = $this->configureBot();
+        Http::fake([
+            'https://gitlab.example/api/v4/projects/99/issues/21' => Http::response(['id' => 1021, 'iid' => 21, 'title' => 'Issue']),
+        ]);
+        $issue = PlanningIssue::factory()->create([
+            'gitlab_instance' => app(PlanningSprint::class)->instance(),
+            'gitlab_issue_id' => 1021,
+        ]);
+        $task = PlanningTask::factory()->for($issue, 'issue')->create();
+        $otherTask = PlanningTask::factory()->create();
+        $endpoint = '/api/v1/discord/issues/21/tasks/';
+
+        $this->deleteJson($endpoint.$task->id)->assertForbidden();
+        $user->givePermissionTo('delete planning tasks');
+        $this->deleteJson($endpoint.$otherTask->id)->assertNotFound();
+        $this->deleteJson($endpoint.$task->id)->assertOk()->assertJsonPath('deleted', true);
+        $this->assertModelMissing($task);
+        $this->assertModelExists($otherTask);
+    }
+
     private function configureBot(): User
     {
         $this->seed(PlanningPermissionSeeder::class);
