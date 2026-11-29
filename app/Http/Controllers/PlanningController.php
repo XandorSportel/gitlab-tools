@@ -6,6 +6,7 @@ use App\Models\PlanningTask;
 use App\Models\PlanningTaskTemplate;
 use App\Models\User;
 use App\Services\PlanningSprint;
+use App\Services\PlanningTaskCompletion;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -123,20 +124,11 @@ class PlanningController extends Controller
         return redirect()->route($task->planning_issue_id === null ? 'planning.tasks.index' : 'planning.index')->with('status', 'Task updated.');
     }
 
-    public function updateCompletion(Request $request, PlanningTask $task): RedirectResponse
+    public function updateCompletion(Request $request, PlanningTask $task, PlanningTaskCompletion $completion): RedirectResponse
     {
         $request->validate(['completed' => ['required', 'boolean']]);
         $completed = $request->boolean('completed');
-        DB::transaction(function () use ($task, $completed): void {
-            $taskQuery = PlanningTask::query()->whereKey($task->getKey());
-            $changed = $completed
-                ? $taskQuery->whereNull('completed_at')->update(['completed_at' => now()])
-                : $taskQuery->whereNotNull('completed_at')->update(['completed_at' => null]);
-
-            if ($changed) {
-                $task->issue()->touch();
-            }
-        });
+        $completion->update($task, $completed);
 
         return redirect()->route($task->planning_issue_id === null ? 'planning.tasks.index' : 'planning.index')->with('status', $completed ? 'Task completed.' : 'Task reopened.');
     }

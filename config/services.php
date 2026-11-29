@@ -2,6 +2,11 @@
 
 return [
 
+    'discord' => [
+        'token' => env('DISCORD_BOT_API_TOKEN'),
+        'users' => json_decode((string) env('DISCORD_BOT_USERS', '{}'), true) ?: [],
+    ],
+
     'gitlab' => [
         'url' => env('GITLAB_URL', 'https://gitlab.com'),
         'project' => env('GITLAB_PROJECT'),

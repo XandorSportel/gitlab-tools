@@ -49,6 +49,28 @@ class GitLabClient
         return Cache::remember($key, 60, fn (): array => $this->all($path));
     }
 
+    /** @return array{list<array>, bool} */
+    public function issuePage(string $project, int $page): array
+    {
+        $response = $this->request()->get('/projects/'.rawurlencode($project).'/issues', [
+            'scope' => 'all',
+            'order_by' => 'created_at',
+            'sort' => 'desc',
+            'per_page' => 10,
+            'page' => $page,
+        ])->throw();
+
+        return [$response->json(), (int) $response->header('X-Next-Page') > $page
+            || preg_match('/rel="next"/', $response->header('Link')) === 1];
+    }
+
+    public function issue(string $project, int $number): ?array
+    {
+        $response = $this->request()->retry(2, 200, throw: false)->get('/projects/'.rawurlencode($project).'/issues/'.$number);
+
+        return $response->notFound() ? null : $response->throw()->json();
+    }
+
     public function issueLabelEvents(string $project, int $issueIid, ?string $updatedAt = null): array
     {
         $path = '/projects/'.rawurlencode($project).'/issues/'.$issueIid.'/resource_label_events';

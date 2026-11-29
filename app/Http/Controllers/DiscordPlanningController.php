@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Resources\DiscordPlanningTaskResource;
+use App\Models\PlanningIssue;
+use App\Services\GitLabClient;
+use App\Services\PlanningSprint;
+use App\Services\PlanningTaskCompletion;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+class DiscordPlanningController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
+        $page = (int) ($validated['page'] ?? 1);
+
+        [$issues, $hasNext] = $this->readGitLab(fn (GitLabClient $client, string $project): array => $client->issuePage($project, $page));
+
+        return response()->json([
+            'issues' => array_map($this->issueSummary(...), $issues),
+            'page' => $page,
+            'hasNext' => $hasNext,
+        ]);
+    }
+
+    public function show(Request $request, string $number, PlanningSprint $sprint): JsonResponse
+    {
+        $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
+        $issue = $this->findIssue($number);
+        $localIssue = $this->localIssue($sprint, $issue);
+        $tasks = $localIssue?->tasks();
+        $total = $tasks ? (clone $tasks)->count() : 0;
+        $completed = $tasks?->whereNotNull('completed_at')->count() ?? 0;
+        $lastPage = max(1, (int) ceil($total / 10));
+        $page = min((int) ($validated['page'] ?? 1), $lastPage);
+
+        return response()->json([
+            'issue' => $this->issueSummary($issue),
+            'tasks' => $localIssue ? DiscordPlanningTaskResource::collection(
+                $localIssue->tasks()->orderBy('id')->forPage($page, 10)->get(),
+            ) : [],
+            'total' => $total,
+            'completed' => $completed,
+            'page' => $page,
+            'hasNext' => $page < $lastPage,
+            'canComplete' => $request->user()->can('edit planning tasks'),
+        ]);
+    }
+
+    public function complete(Request $request, string $number, PlanningSprint $sprint, PlanningTaskCompletion $completion): JsonResponse
+    {
+        abort_unless($request->user()->can('edit planning tasks'), 403);
+
+        $validated = $request->validate([
+            'tasks' => ['required', 'array', 'list', 'min:1', 'max:10'],
+            'tasks.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+        $issue = $this->localIssue($sprint, $this->findIssue($number));
+        abort_if($issue === null, 404);
+
+        DB::transaction(function () use ($issue, $validated, $completion): void {
+            $tasks = $issue->tasks()->whereKey($validated['tasks'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($tasks->count() === count($validated['tasks']), 404);
+
+            foreach ($tasks as $task) {
+                $completion->update($task, true);
+            }
+        });
+
+        return response()->json(['completed' => true]);
+    }
+
+    private function findIssue(string $number): array
+    {
+        abort_unless(filter_var($number, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false, 404);
+
+        $issue = $this->readGitLab(fn (GitLabClient $client, string $project): ?array => $client->issue($project, (int) $number));
+        abort_if($issue === null, 404);
+
+        return $issue;
+    }
+
+    private function localIssue(PlanningSprint $sprint, array $issue): ?PlanningIssue
+    {
+        return PlanningIssue::query()
+            ->where('gitlab_instance', $sprint->instance())
+            ->where('gitlab_issue_id', $issue['id'])
+            ->first();
+    }
+
+    /** @return array{number: int, title: string} */
+    private function issueSummary(array $issue): array
+    {
+        return ['number' => (int) $issue['iid'], 'title' => $issue['title']];
+    }
+
+    private function readGitLab(callable $read): mixed
+    {
+        $project = config('services.gitlab.project');
+        $token = config('services.gitlab.token');
+        abort_if(blank($project) || blank($token), 503);
+
+        try {
+            return $read(new GitLabClient((string) config('services.gitlab.url'), $token), (string) $project);
+        } catch (HttpClientException|RuntimeException $exception) {
+            report($exception);
+            abort(503);
+        }
+    }
+}

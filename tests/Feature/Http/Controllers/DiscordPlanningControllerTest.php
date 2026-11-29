@@ -1,0 +1,108 @@
+<?php
+
+namespace Tests\Feature\Http\Controllers;
+
+use App\Models\PlanningIssue;
+use App\Models\PlanningTask;
+use App\Models\User;
+use App\Services\PlanningSprint;
+use Database\Seeders\PlanningPermissionSeeder;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class DiscordPlanningControllerTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    private const DiscordUser = '123456789012345678';
+
+    public function test_it_lists_at_most_ten_issues_per_page_and_finds_an_issue_by_its_project_number(): void
+    {
+        $this->configureBot();
+        $issues = array_map(fn (int $number): array => [
+            'id' => 1000 + $number, 'iid' => $number, 'title' => 'Issue '.$number,
+        ], range(21, 30));
+
+        Http::fake([
+            'https://gitlab.example/api/v4/projects/99/issues?*' => Http::response($issues, 200, ['X-Next-Page' => '3']),
+            'https://gitlab.example/api/v4/projects/99/issues/21' => Http::response($issues[0]),
+            'https://gitlab.example/api/v4/projects/99/issues/22' => Http::response([], 404),
+        ]);
+
+        $issue = PlanningIssue::factory()->create([
+            'gitlab_instance' => app(PlanningSprint::class)->instance(),
+            'gitlab_issue_id' => 1021,
+        ]);
+        PlanningTask::factory()->for($issue, 'issue')->create(['title' => 'Local task']);
+
+        $this->getJson('/api/v1/discord/issues?page=2')
+            ->assertOk()->assertJsonCount(10, 'issues')->assertJsonPath('hasNext', true);
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'per_page=10')
+            && str_contains($request->url(), 'page=2'));
+
+        $this->getJson('/api/v1/discord/issues/21')->assertOk()
+            ->assertJsonPath('issue.number', 21)
+            ->assertJsonPath('tasks.0.title', 'Local task')
+            ->assertJsonPath('canComplete', false);
+        $this->getJson('/api/v1/discord/issues/22')->assertNotFound();
+    }
+
+    public function test_it_requires_bot_authentication_and_planning_permissions(): void
+    {
+        $user = $this->configureBot();
+        $this->withToken('invalid')->getJson('/api/v1/discord/issues')->assertUnauthorized();
+        $this->withToken('test-token')->withHeader('X-Discord-User', '987654321098765432')
+            ->getJson('/api/v1/discord/issues')->assertForbidden();
+        $this->withHeader('X-Discord-User', self::DiscordUser)
+            ->patchJson('/api/v1/discord/issues/21/tasks', ['tasks' => [1]])->assertForbidden();
+
+        $user->revokePermissionTo('view planning');
+        $this->getJson('/api/v1/discord/issues')->assertForbidden();
+    }
+
+    public function test_it_completes_only_tasks_belonging_to_the_requested_issue(): void
+    {
+        $this->configureBot()->givePermissionTo('edit planning tasks');
+        Http::fake([
+            'https://gitlab.example/api/v4/projects/99/issues/21' => Http::response(['id' => 1021, 'iid' => 21, 'title' => 'Issue']),
+        ]);
+
+        $issue = PlanningIssue::factory()->create([
+            'gitlab_instance' => app(PlanningSprint::class)->instance(),
+            'gitlab_issue_id' => 1021,
+        ]);
+        $task = PlanningTask::factory()->for($issue, 'issue')->create();
+        $unrelated = PlanningTask::factory()->create();
+        $endpoint = '/api/v1/discord/issues/21/tasks';
+
+        $this->patchJson($endpoint, ['tasks' => [(string) $task->id, (string) $unrelated->id]])->assertNotFound();
+        $this->assertNull($task->fresh()->completed_at);
+
+        $this->patchJson($endpoint, ['tasks' => [(string) $task->id]])->assertOk();
+        $completedAt = $task->fresh()->completed_at;
+        $this->assertNotNull($completedAt);
+        $this->assertNull($unrelated->fresh()->completed_at);
+
+        $this->travel(1)->minute();
+        $this->patchJson($endpoint, ['tasks' => [(string) $task->id]])->assertOk();
+        $this->assertEquals($completedAt, $task->fresh()->completed_at);
+        Http::assertSent(fn ($request): bool => $request->method() === 'GET');
+    }
+
+    private function configureBot(): User
+    {
+        $this->seed(PlanningPermissionSeeder::class);
+        $user = User::factory()->create()->givePermissionTo('view planning');
+        config([
+            'services.discord.token' => 'test-token',
+            'services.discord.users' => [self::DiscordUser => $user->id],
+            'services.gitlab.url' => 'https://gitlab.example',
+            'services.gitlab.project' => 99,
+            'services.gitlab.token' => 'gitlab-token',
+        ]);
+        $this->withToken('test-token')->withHeader('X-Discord-User', self::DiscordUser);
+
+        return $user;
+    }
+}
