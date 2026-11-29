@@ -72,7 +72,7 @@ class PlanningControllerTest extends TestCase
         $this->get(route('planning.create', ['issue' => 42, 'template' => 'Unknown task']))
             ->assertSeeHtml('name="title" value=""');
         $this->get(route('planning.tasks.create', ['template' => $template->id]))
-            ->assertDontSeeText('Choose a standard task')
+            ->assertDontSeeText('Choose standard tasks')
             ->assertSeeHtml('name="title" value=""');
 
         $this->assertDatabaseEmpty('planning_tasks');
@@ -82,6 +82,35 @@ class PlanningControllerTest extends TestCase
             'title' => 'Testen Linux op Ubuntu',
             'planning_issue_id' => $this->issue()->id,
         ]);
+    }
+
+    public function test_planners_can_add_selected_standard_tasks_in_one_submission(): void
+    {
+        $this->withoutVite();
+        $this->prepareIssue();
+        $planner = User::factory()->create(['planning_milestone_id' => 10])
+            ->givePermissionTo('view planning', 'create planning tasks');
+        $templates = PlanningTaskTemplate::factory()->count(3)->create();
+        $selected = $templates->take(2);
+        $form = route('planning.create', 42);
+        $submit = route('planning.templates.store', 42);
+
+        $this->actingAs($planner)->get($form)->assertOk()
+            ->assertSeeHtml('action="'.$submit.'"')
+            ->assertSeeText('Add selected tasks');
+
+        $this->from($form)->post($submit, ['template_ids' => [$selected[0]->id, $templates->max('id') + 1]])
+            ->assertRedirect($form)
+            ->assertSessionHasErrors('template_ids');
+        $this->assertDatabaseEmpty('planning_tasks');
+
+        $this->post($submit, ['template_ids' => $selected->modelKeys()])
+            ->assertRedirect(route('planning.index'));
+
+        $tasks = $this->issue()->tasks()->orderBy('id')->get();
+        $this->assertSame($selected->pluck('title')->all(), $tasks->pluck('title')->all());
+        $this->assertSame([$planner->id, $planner->id], $tasks->pluck('created_by')->all());
+        $this->assertDatabaseCount('planning_tasks', 2);
     }
 
     public function test_planners_can_create_a_task_and_assign_multiple_users(): void

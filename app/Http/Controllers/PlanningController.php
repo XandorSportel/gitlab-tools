@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PlanningController extends Controller
@@ -66,6 +67,32 @@ class PlanningController extends Controller
         });
 
         return redirect()->route($issue === null ? 'planning.tasks.index' : 'planning.index')->with('status', 'Task added.');
+    }
+
+    public function storeTemplates(Request $request, int $issue, PlanningSprint $sprint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'template_ids' => ['required', 'array', 'list', 'min:1'],
+            'template_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+
+        $sprint->findIssue($request->user(), $issue);
+
+        DB::transaction(function () use ($request, $issue, $sprint, $validated): void {
+            $templates = PlanningTaskTemplate::query()->whereKey($validated['template_ids'])->orderBy('id')->sharedLock()->get();
+            if ($templates->count() !== count($validated['template_ids'])) {
+                throw ValidationException::withMessages(['template_ids' => 'Choose standard tasks that still exist.']);
+            }
+
+            $localIssue = $sprint->localIssue($issue);
+            foreach ($templates as $template) {
+                $task = new PlanningTask(['title' => $template->title]);
+                $task->creator()->associate($request->user());
+                $localIssue->tasks()->save($task);
+            }
+        });
+
+        return redirect()->route('planning.index')->with('status', 'Standard tasks added.');
     }
 
     public function edit(PlanningTask $task): View

@@ -37,6 +37,8 @@ Route::middleware('auth')->group(function () {
             ->whereNumber('issue')->can('create planning tasks')->name('create');
         Route::post('/issues/{issue}/tasks', [PlanningController::class, 'store'])
             ->whereNumber('issue')->can('create planning tasks')->name('store');
+        Route::post('/issues/{issue}/tasks/templates', [PlanningController::class, 'storeTemplates'])
+            ->whereNumber('issue')->can('create planning tasks')->name('templates.store');
         Route::patch('/issues/{issue}/merge-request', [PlanningBoardController::class, 'updateMergeRequest'])
             ->whereNumber('issue')->can('edit planning tasks')->name('merge-request.update');
         Route::patch('/issues/{issue}/tags', [PlanningBoardController::class, 'updateTags'])

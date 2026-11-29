@@ -11,15 +11,23 @@
         @endif
 
         @if ($taskTemplates->isNotEmpty())
-            <details class="mb-4">
-                <summary class="disclosure-summary cursor-pointer text-sm font-semibold"><i class="fi fi-rr-angle-right disclosure-icon" aria-hidden="true"></i> Choose a standard task</summary>
-                <ul class="mt-3 flex flex-wrap gap-2">
-                    @foreach ($taskTemplates as $template)
-                        <li>
-                            <a class="button secondary" href="{{ route('planning.create', ['issue' => $gitLabIssue['id'], 'template' => $template->id]) }}#title">{{ $template->title }}</a>
-                        </li>
-                    @endforeach
-                </ul>
+            <details class="mb-4" @if ($errors->has('template_ids') || $errors->has('template_ids.*')) open @endif>
+                <summary class="disclosure-summary cursor-pointer text-sm font-semibold"><i class="fi fi-rr-angle-right disclosure-icon" aria-hidden="true"></i> Choose standard tasks</summary>
+                <form class="mt-3 grid gap-3" method="post" action="{{ route('planning.templates.store', $gitLabIssue['id']) }}">
+                    @csrf
+                    <ul class="grid gap-2">
+                        @foreach ($taskTemplates as $template)
+                            <li class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="mb-0 flex cursor-pointer items-center gap-2">
+                                    <input class="w-auto! accent-orange-600" type="checkbox" name="template_ids[]" value="{{ $template->id }}" @checked(in_array($template->id, (array) old('template_ids', [])))>
+                                    {{ $template->title }}
+                                </label>
+                                <a class="text-sm underline" href="{{ route('planning.create', ['issue' => $gitLabIssue['id'], 'template' => $template->id]) }}#title" aria-label="Customize {{ $template->title }}">Customize</a>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <div><button class="primary" type="submit">Add selected tasks</button></div>
+                </form>
             </details>
         @endif
 
