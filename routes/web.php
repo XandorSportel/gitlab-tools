@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BurndownController;
+use App\Http\Controllers\DiscordAccountController;
 use App\Http\Controllers\PlanningBoardController;
 use App\Http\Controllers\PlanningController;
 use App\Services\AdminAccess;
@@ -77,6 +78,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [AccountController::class, 'profile'])->name('profile');
     Route::patch('/profile', [AccountController::class, 'updateProfile'])->name('profile.update');
     Route::put('/profile/password', [AccountController::class, 'updatePassword'])->name('profile.password');
+    Route::post('/profile/discord', [DiscordAccountController::class, 'connect'])->name('profile.discord.connect');
+    Route::get('/profile/discord/callback', [DiscordAccountController::class, 'callback'])->name('profile.discord.callback');
+    Route::delete('/profile/discord', [DiscordAccountController::class, 'disconnect'])->name('profile.discord.disconnect');
     Route::get('/settings', [AccountController::class, 'settings'])->name('settings');
     Route::patch('/settings/planning', [AccountController::class, 'updatePlanningSettings'])
         ->can('view planning')->name('settings.planning.update');

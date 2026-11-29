@@ -53,12 +53,14 @@ class DiscordPlanningControllerTest extends TestCase
         $user = $this->configureBot();
         $this->withToken('invalid')->getJson('/api/v1/discord/issues')->assertUnauthorized();
         $this->withToken('test-token')->withHeader('X-Discord-User', '987654321098765432')
-            ->getJson('/api/v1/discord/issues')->assertForbidden();
+            ->getJson('/api/v1/discord/issues')->assertForbidden()
+            ->assertJsonPath('code', 'discord_account_not_linked');
         $this->withHeader('X-Discord-User', self::DiscordUser)
             ->patchJson('/api/v1/discord/issues/21/tasks', ['tasks' => [1]])->assertForbidden();
 
         $user->revokePermissionTo('view planning');
-        $this->getJson('/api/v1/discord/issues')->assertForbidden();
+        $this->getJson('/api/v1/discord/issues')->assertForbidden()
+            ->assertJsonMissingPath('code');
     }
 
     public function test_it_completes_only_tasks_belonging_to_the_requested_issue(): void
@@ -94,9 +96,9 @@ class DiscordPlanningControllerTest extends TestCase
     {
         $this->seed(PlanningPermissionSeeder::class);
         $user = User::factory()->create()->givePermissionTo('view planning');
+        $user->forceFill(['discord_user_id' => self::DiscordUser])->save();
         config([
             'services.discord.token' => 'test-token',
-            'services.discord.users' => [self::DiscordUser => $user->id],
             'services.gitlab.url' => 'https://gitlab.example',
             'services.gitlab.project' => 99,
             'services.gitlab.token' => 'gitlab-token',

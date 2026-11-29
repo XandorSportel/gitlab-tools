@@ -4,7 +4,12 @@ return [
 
     'discord' => [
         'token' => env('DISCORD_BOT_API_TOKEN'),
-        'users' => json_decode((string) env('DISCORD_BOT_USERS', '{}'), true) ?: [],
+        'legacy_users' => json_decode((string) env('DISCORD_BOT_USERS', '{}'), true) ?: [],
+        'oauth' => [
+            'client_id' => env('DISCORD_CLIENT_ID'),
+            'client_secret' => env('DISCORD_CLIENT_SECRET'),
+            'redirect_uri' => env('DISCORD_REDIRECT_URI'),
+        ],
     ],
 
     'gitlab' => [
