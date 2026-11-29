@@ -89,6 +89,13 @@ class DiscordPlanningControllerTest extends TestCase
         $this->travel(1)->minute();
         $this->patchJson($endpoint, ['tasks' => [(string) $task->id]])->assertOk();
         $this->assertEquals($completedAt, $task->fresh()->completed_at);
+        $this->patchJson($endpoint, ['tasks' => [(string) $task->id, (string) $unrelated->id], 'completed' => false])
+            ->assertNotFound();
+        $this->assertEquals($completedAt, $task->fresh()->completed_at);
+
+        $this->patchJson($endpoint, ['tasks' => [(string) $task->id], 'completed' => false])
+            ->assertOk()->assertJsonPath('completed', false);
+        $this->assertNull($task->fresh()->completed_at);
         Http::assertSent(fn ($request): bool => $request->method() === 'GET');
     }
 

@@ -63,20 +63,23 @@ class DiscordPlanningController extends Controller
         $validated = $request->validate([
             'tasks' => ['required', 'array', 'list', 'min:1', 'max:10'],
             'tasks.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'completed' => ['sometimes', 'required', 'boolean'],
         ]);
         $issue = $this->localIssue($sprint, $this->findIssue($number));
         abort_if($issue === null, 404);
 
-        DB::transaction(function () use ($issue, $validated, $completion): void {
+        $completed = $request->boolean('completed', true);
+
+        DB::transaction(function () use ($issue, $validated, $completion, $completed): void {
             $tasks = $issue->tasks()->whereKey($validated['tasks'])->orderBy('id')->lockForUpdate()->get();
             abort_unless($tasks->count() === count($validated['tasks']), 404);
 
             foreach ($tasks as $task) {
-                $completion->update($task, true);
+                $completion->update($task, $completed);
             }
         });
 
-        return response()->json(['completed' => true]);
+        return response()->json(['completed' => $completed]);
     }
 
     public function store(Request $request, string $number, PlanningSprint $sprint, PlanningTaskCreation $creation): JsonResponse
