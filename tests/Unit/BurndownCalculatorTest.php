@@ -123,7 +123,7 @@ class BurndownCalculatorTest extends TestCase
         (new BurndownCalculator)->calculate(['start_date' => null, 'due_date' => null], []);
     }
 
-    public function test_an_overdue_chart_continues_through_today(): void
+    public function test_an_overdue_chart_stops_at_the_milestone_due_date(): void
     {
         CarbonImmutable::setTestNow('2026-11-08');
         $result = (new BurndownCalculator)->calculate(
@@ -131,9 +131,10 @@ class BurndownCalculatorTest extends TestCase
             [['created_at' => '2026-10-30T09:00:00Z', 'closed_at' => '2026-11-07T09:00:00Z', 'state' => 'closed']],
         );
 
-        $this->assertCount(8, $result['labels']);
-        $this->assertSame([1, 1, 1, 1, 1, 1, 0, 0], $result['actual']);
-        $this->assertSame(0.0, $result['ideal'][7]);
+        $this->assertSame(['Nov 1', 'Nov 2', 'Nov 3', 'Nov 4', 'Nov 5'], $result['labels']);
+        $this->assertSame([1, 1, 1, 1, 1], $result['actual']);
+        $this->assertCount(5, $result['dailyChanges']);
+        $this->assertSame(0.0, $result['idealToday']);
     }
 
     public function test_completion_label_history_updates_the_burndown(): void

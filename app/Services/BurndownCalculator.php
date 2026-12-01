@@ -155,7 +155,6 @@ class BurndownCalculator
         }
 
         $today = CarbonImmutable::today();
-        $chartEnd = $due->lt($today) ? $today : $due;
         $totalAtEnd = array_sum(array_map(fn (array $issue) => $this->value($issue, $metric), $issues));
         $initial = array_sum(array_map(
             fn (array $issue) => CarbonImmutable::parse($issue['created_at'])->startOfDay()->lte($start)
@@ -173,7 +172,7 @@ class BurndownCalculator
         }
 
         $elapsedWorkdays = 0;
-        for ($date = $start; $date->lte($chartEnd); $date = $date->addDay()) {
+        for ($date = $start; $date->lte($due); $date = $date->addDay()) {
             $isWorkingDay = in_array($date->dayOfWeekIso, $workdays, true);
             $workingDays[] = $isWorkingDay;
             if ($date->gt($start) && $date->lte($due) && $isWorkingDay) {
