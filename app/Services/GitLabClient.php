@@ -71,6 +71,15 @@ class GitLabClient
         return $response->notFound() ? null : $response->throw()->json();
     }
 
+    /** @param list<int> $numbers */
+    public function issuesByNumber(string $project, array $numbers): array
+    {
+        $issueParameters = array_map(fn (int $number): string => 'iids%5B%5D='.$number, $numbers);
+        $query = 'scope=all&confidential=false&per_page=50&'.implode('&', $issueParameters);
+
+        return $this->get('/projects/'.rawurlencode($project).'/issues', $query);
+    }
+
     public function issueLabelEvents(string $project, int $issueIid, ?string $updatedAt = null): array
     {
         $path = '/projects/'.rawurlencode($project).'/issues/'.$issueIid.'/resource_label_events';
@@ -94,7 +103,7 @@ class GitLabClient
         });
     }
 
-    private function get(string $path, array $query = []): array
+    private function get(string $path, array|string $query = []): array
     {
         $response = $this->request()->get($path, $query);
 
@@ -126,11 +135,18 @@ class GitLabClient
 
     private function request(): PendingRequest
     {
-        return Http::baseUrl(rtrim($this->baseUrl, '/').'/api/v4')
+        $request = Http::baseUrl(rtrim($this->baseUrl, '/').'/api/v4')
             ->withHeaders(['PRIVATE-TOKEN' => $this->token])
             ->acceptJson()
             ->connectTimeout(5)
             ->timeout(15)
             ->retry(2, 200);
+
+        $caBundle = config('services.gitlab.ca_bundle');
+        if (filled($caBundle)) {
+            $request->withOptions(['verify' => $caBundle]);
+        }
+
+        return $request;
     }
 }

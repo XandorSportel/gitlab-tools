@@ -48,6 +48,58 @@ class DiscordPlanningControllerTest extends TestCase
         $this->getJson('/api/v1/discord/issues/22')->assertNotFound();
     }
 
+    public function test_it_looks_up_issues_without_authentication_and_reports_unavailable_numbers(): void
+    {
+        $this->configureGitLab();
+        $gitlab = 'https://gitlab.example/api/v4/projects/99/issues';
+        Http::preventStrayRequests();
+        Http::fake([
+            $gitlab.'?*' => Http::response([
+                ['iid' => 21, 'title' => 'First story', 'web_url' => $gitlab.'/21', 'description' => "## Achtergrond\n\nAlleen context."],
+                [
+                    'iid' => 22,
+                    'title' => 'Second story',
+                    'web_url' => $gitlab.'/22',
+                    'description' => "## User Story\r\n\r\nAls gebruiker ...\r\n\r\n## Acceptatiecriteria\r\n\r\n- [ ] Een criterium.",
+                ],
+                ['iid' => 23, 'title' => 'Confidential story', 'confidential' => true],
+            ]),
+        ]);
+
+        $this->getJson('/api/v1/issues/lookup?ids=22&99&21&23')
+            ->assertOk()
+            ->assertExactJson([
+                'issues' => [
+                    ['number' => 22, 'title' => 'Second story', 'url' => $gitlab.'/22', 'description' => 'Als gebruiker ...'],
+                    ['number' => 21, 'title' => 'First story', 'url' => $gitlab.'/21', 'description' => null],
+                ],
+                'missing' => [99, 23],
+            ]);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request): bool {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return $query['iids'] === ['22', '99', '21', '23'] && $query['confidential'] === 'false';
+        });
+    }
+
+    public function test_issue_lookup_requires_valid_issue_numbers(): void
+    {
+        Http::fake();
+
+        $this->getJson('/api/v1/issues/lookup')->assertUnprocessable()
+            ->assertJsonValidationErrors('ids');
+        $this->getJson('/api/v1/issues/lookup?numbers[]=112')->assertUnprocessable()
+            ->assertJsonValidationErrors('ids');
+        $this->getJson('/api/v1/issues/lookup?ids=0')->assertUnprocessable()
+            ->assertJsonValidationErrors('ids.0');
+        $this->getJson('/api/v1/issues/lookup?ids=112&112')->assertUnprocessable()
+            ->assertJsonValidationErrors('ids.1');
+
+        Http::assertNothingSent();
+    }
+
     public function test_it_requires_bot_authentication_and_planning_permissions(): void
     {
         $user = $this->configureBot();
@@ -148,14 +200,19 @@ class DiscordPlanningControllerTest extends TestCase
         $this->seed(PlanningPermissionSeeder::class);
         $user = User::factory()->create()->givePermissionTo('view planning');
         $user->forceFill(['discord_user_id' => self::DiscordUser])->save();
+        config(['services.discord.token' => 'test-token']);
+        $this->configureGitLab();
+        $this->withToken('test-token')->withHeader('X-Discord-User', self::DiscordUser);
+
+        return $user;
+    }
+
+    private function configureGitLab(): void
+    {
         config([
-            'services.discord.token' => 'test-token',
             'services.gitlab.url' => 'https://gitlab.example',
             'services.gitlab.project' => 99,
             'services.gitlab.token' => 'gitlab-token',
         ]);
-        $this->withToken('test-token')->withHeader('X-Discord-User', self::DiscordUser);
-
-        return $user;
     }
 }

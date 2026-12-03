@@ -4,6 +4,9 @@ use App\Http\Controllers\DiscordPlanningController;
 use App\Http\Middleware\AuthenticateDiscordBot;
 use Illuminate\Support\Facades\Route;
 
+Route::get('v1/issues/lookup', [DiscordPlanningController::class, 'lookup'])
+    ->middleware('throttle:30,1')->name('api.issues.lookup');
+
 Route::prefix('v1/discord')->name('api.discord.')->middleware(AuthenticateDiscordBot::class)->group(function () {
     Route::get('issues', [DiscordPlanningController::class, 'index'])->name('issues.index');
     Route::get('issues/{number}', [DiscordPlanningController::class, 'show'])->whereNumber('number')->name('issues.show');

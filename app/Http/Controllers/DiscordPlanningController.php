@@ -30,6 +30,39 @@ class DiscordPlanningController extends Controller
         ]);
     }
 
+    public function lookup(Request $request): JsonResponse
+    {
+        // Bare query segments such as "&113" arrive as parameter names after PHP parses them.
+        preg_match('/(?:^|&)ids=([^&]*(?:&[^&=]+(?=&|$))*)/', $request->server('QUERY_STRING', ''), $matches);
+        $request->merge(['ids' => isset($matches[1]) ? array_map(urldecode(...), explode('&', $matches[1])) : []]);
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'list', 'min:1', 'max:50'],
+            'ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+        $numbers = array_map(intval(...), $validated['ids']);
+        $issues = $this->readGitLab(fn (GitLabClient $client, string $project): array => $client->issuesByNumber($project, $numbers));
+        $issuesByNumber = array_column($issues, null, 'iid');
+        $found = [];
+        $missing = [];
+
+        foreach ($numbers as $number) {
+            $issue = $issuesByNumber[$number] ?? null;
+            if ($issue === null || ($issue['confidential'] ?? false)) {
+                $missing[] = $number;
+
+                continue;
+            }
+
+            $found[] = $this->issueSummary($issue) + [
+                'url' => $issue['web_url'],
+                'description' => $this->userStoryDescription($issue['description'] ?? ''),
+            ];
+        }
+
+        return response()->json(['issues' => $found, 'missing' => $missing]);
+    }
+
     public function show(Request $request, string $number, PlanningSprint $sprint): JsonResponse
     {
         $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
@@ -140,6 +173,14 @@ class DiscordPlanningController extends Controller
     private function issueSummary(array $issue): array
     {
         return ['number' => (int) $issue['iid'], 'title' => $issue['title']];
+    }
+
+    private function userStoryDescription(string $description): ?string
+    {
+        preg_match('/^ {0,3}#{1,6}\h+User\h+Story(?:\h+#+)?\h*\R(.*?)(?=^ {0,3}#{1,6}\h|\z)/ims', $description, $matches);
+        $story = trim($matches[1] ?? '');
+
+        return $story === '' ? null : $story;
     }
 
     private function readGitLab(callable $read): mixed

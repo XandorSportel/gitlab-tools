@@ -16,6 +16,7 @@ return [
         'url' => env('GITLAB_URL', 'https://gitlab.com'),
         'project' => env('GITLAB_PROJECT'),
         'token' => env('GITLAB_TOKEN'),
+        'ca_bundle' => env('GITLAB_CA_BUNDLE'),
         'completed_labels' => array_values(array_filter(array_map('trim', explode(',', env('GITLAB_COMPLETED_LABELS', 'In MR'))))),
         'workdays' => array_values(array_map('intval', array_intersect(
             ['1', '2', '3', '4', '5', '6', '7'],
