@@ -41,6 +41,43 @@ class BurndownControllerTest extends TestCase
         $this->assertSame([1, 'shared'], array_keys($row['completedByAssignee']));
     }
 
+    public function test_retrospective_compares_all_past_milestones_or_a_selection_larger_than_three(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 30)->setTime(12, 0));
+        $this->withoutVite();
+        config([
+            'services.gitlab.url' => 'https://gitlab.example.com',
+            'services.gitlab.project' => '123',
+            'services.gitlab.token' => 'testing',
+        ]);
+        $project = 'https://gitlab.example.com/api/v4/projects/123';
+        $pastIds = [10, 11, 12, 13];
+        $milestones = array_map(fn (int $id): array => [
+            'id' => $id,
+            'title' => 'Sprint '.$id,
+            'start_date' => '2026-11-20',
+            'due_date' => '2026-11-26',
+        ], $pastIds);
+        $milestones[] = ['id' => 14, 'title' => 'Future sprint', 'start_date' => '2026-12-01', 'due_date' => '2026-12-08'];
+        $responses = [$project.'/milestones?*' => Http::response($milestones)];
+        foreach ($pastIds as $id) {
+            $responses[$project.'/milestones/'.$id.'/issues?*'] = Http::response([]);
+        }
+        Http::preventStrayRequests();
+        Http::fake($responses);
+        $this->actingAs(User::factory()->create());
+
+        foreach ([['all' => 1], ['milestones' => $pastIds]] as $query) {
+            $response = $this->get(route('retrospective.index', $query))
+                ->assertOk()
+                ->assertSeeText('Compare all past milestones')
+                ->assertDontSeeText('Future sprint')
+                ->assertViewHas('selected', $pastIds);
+
+            $this->assertSame($pastIds, array_column(array_column($response->viewData('rows'), 'milestone'), 'id'));
+        }
+    }
+
     private function fakeGitLabSprint(string $closedAt, string $estimateChangedAt): void
     {
         $this->withoutVite();

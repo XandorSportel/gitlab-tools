@@ -102,6 +102,7 @@ class AccountController extends Controller
             'workdays' => ['required', 'array', 'min:1', 'max:7'],
             'workdays.*' => ['required', 'integer', 'between:1,7', 'distinct'],
             'completed_labels' => ['present', 'nullable', 'string', 'max:1000'],
+            'line_labels' => ['nullable', 'string', 'max:1000'],
             'hide_chart_text' => ['sometimes', 'boolean'],
         ]);
 
@@ -111,6 +112,14 @@ class AccountController extends Controller
             array_map('trim', explode(',', $data['completed_labels'] ?? '')),
             fn (string $label): bool => $label !== '',
         ));
+        $lineLabels = [];
+        foreach (explode(',', $data['line_labels'] ?? '') as $label) {
+            $label = trim($label);
+            if ($label !== '') {
+                $lineLabels[mb_strtolower($label)] ??= $label;
+            }
+        }
+        $user->burndown_line_labels = array_values($lineLabels);
         if (isset($data['hide_chart_text'])) {
             $user->burndown_hide_chart_text = (bool) $data['hide_chart_text'];
         }
@@ -124,6 +133,7 @@ class AccountController extends Controller
         $user = $request->user();
         $user->burndown_workdays = null;
         $user->burndown_completed_labels = null;
+        $user->burndown_line_labels = null;
         $user->burndown_hide_chart_text = false;
         $user->save();
 

@@ -43,6 +43,7 @@ class BurndownController extends Controller
                 $metric,
                 $burndownSettings['completedLabels'],
                 $burndownSettings['workdays'],
+                $burndownSettings['lineLabels'],
             );
             $completedByAssignee = $calculator->completedByAssignee($issues, $burndownSettings['completedLabels']);
         } catch (Throwable $e) {
@@ -57,7 +58,8 @@ class BurndownController extends Controller
     public function retrospective(Request $request, BurndownCalculator $calculator): View
     {
         $validated = $request->validate([
-            'milestones' => ['sometimes', 'array', 'max:3'],
+            'all' => ['sometimes', 'boolean'],
+            'milestones' => ['sometimes', 'array'],
             'milestones.*' => ['required', 'integer', 'min:1', 'distinct'],
         ]);
         $selected = array_map(intval(...), $validated['milestones'] ?? []);
@@ -72,6 +74,10 @@ class BurndownController extends Controller
                 && $milestone['start_date'] <= $milestone['due_date']
                 && $milestone['due_date'] < $today
             );
+            if ($validated['all'] ?? false) {
+                $selected = array_map(intval(...), array_column($milestones, 'id'));
+            }
+
             foreach ($milestones as $milestone) {
                 if (! in_array((int) $milestone['id'], $selected, true)) {
                     continue;

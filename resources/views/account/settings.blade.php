@@ -48,6 +48,11 @@
             <input id="completed_labels" name="completed_labels" maxlength="1000" value="{{ old('completed_labels', implode(', ', $completedLabels)) }}" aria-describedby="completed-labels-help">
             <p id="completed-labels-help" class="section-copy">Separate GitLab labels with commas. Leave blank to count only closed issues as complete.</p>
         </div>
+        <div style="margin:16px 0">
+            <label for="line_labels">Burndown lines per label</label>
+            <input id="line_labels" name="line_labels" maxlength="1000" value="{{ old('line_labels', implode(', ', $lineLabels)) }}" aria-describedby="line-labels-help">
+            <p id="line-labels-help" class="section-copy">Enter comma-separated labels for extra lines. Each line shows open work without that label. Leave blank to hide extra lines.</p>
+        </div>
         <input type="hidden" name="hide_chart_text" value="0">
         <label class="mb-4">
             <input class="w-auto!" type="checkbox" name="hide_chart_text" value="1" @checked(old('hide_chart_text', $hideChartText))>
@@ -55,7 +60,7 @@
         </label>
         <button type="submit" class="primary">Save burndown preferences</button>
     </form>
-    @if($personalWorkdays || $personalLabels || $hideChartText)
+    @if($personalWorkdays || $personalLabels || $lineLabels || $hideChartText)
         <form method="post" action="{{ route('settings.burndown.reset') }}" style="margin-top:12px">
             @csrf
             @method('DELETE')

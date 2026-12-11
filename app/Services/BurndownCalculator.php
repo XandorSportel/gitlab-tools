@@ -145,8 +145,9 @@ class BurndownCalculator
     /**
      * @param  array<int, string>  $completedLabels
      * @param  list<int>  $workdays
+     * @param  list<string>  $lineLabels
      */
-    public function calculate(array $milestone, array $issues, string $metric = 'count', array $completedLabels = [], array $workdays = [1, 2, 3, 4, 5, 6, 7]): array
+    public function calculate(array $milestone, array $issues, string $metric = 'count', array $completedLabels = [], array $workdays = [1, 2, 3, 4, 5, 6, 7], array $lineLabels = []): array
     {
         $start = $this->date($milestone['start_date'] ?? null, 'The milestone needs a start date.');
         $due = $this->date($milestone['due_date'] ?? null, 'The milestone needs a due date.');
@@ -164,6 +165,7 @@ class BurndownCalculator
         ));
 
         $labels = $actual = $ideal = $dailyChanges = $workingDays = [];
+        $labelLines = array_map(fn (string $label): array => ['label' => $label, 'values' => []], $lineLabels);
         $plannedWorkdays = 0;
         for ($date = $start->addDay(); $date->lte($due); $date = $date->addDay()) {
             if (in_array($date->dayOfWeekIso, $workdays, true)) {
@@ -183,6 +185,10 @@ class BurndownCalculator
             $ideal[] = $date->gte($due)
                 ? 0.0
                 : round($initial * (1 - $elapsedWorkdays / max(1, $plannedWorkdays)), 2);
+            $day = count($actual);
+            foreach ($lineLabels as $key => $label) {
+                $labelLines[$key]['values'][] = $date->gt($today) ? null : 0;
+            }
             if ($date->gt($today)) {
                 $actual[] = null;
 
@@ -198,9 +204,19 @@ class BurndownCalculator
                     continue;
                 }
 
-                $completed = $this->isCompletedAt($issue, $date, $completedLabels);
-                $remainingOnDate += $completed ? 0 : $this->valueAtDate($issue, $metric, $date);
-                $events = $this->dailyIssueChanges($issue, $date, $previousDate, $created, $completedLabels);
+                $issueLabels = $this->labelsAt($issue, $date);
+                if (! $this->isClosedAt($issue, $date)) {
+                    $value = $metric === 'story_points' ? $this->storyPoints($issueLabels) : $this->value($issue, $metric);
+                    if (! $this->hasLabel($issueLabels, $completedLabels)) {
+                        $remainingOnDate += $value;
+                    }
+                    foreach ($lineLabels as $key => $label) {
+                        if (! $this->hasLabel($issueLabels, [$label])) {
+                            $labelLines[$key]['values'][$day] += $value;
+                        }
+                    }
+                }
+                $events = $this->dailyIssueChanges($issue, $issueLabels, $date, $previousDate, $created, $completedLabels);
                 if ($events !== []) {
                     $changes[] = ['issue' => $index, 'events' => $events];
                 }
@@ -214,7 +230,7 @@ class BurndownCalculator
             $issues,
         ));
 
-        return compact('labels', 'actual', 'ideal', 'dailyChanges', 'workingDays') + [
+        return compact('labels', 'labelLines', 'actual', 'ideal', 'dailyChanges', 'workingDays') + [
             'idealToday' => $ideal[count($dailyChanges) - 1] ?? null,
             'initial' => $initial,
             'total' => $totalAtEnd,
@@ -226,10 +242,9 @@ class BurndownCalculator
     }
 
     /** @return list<string> */
-    private function dailyIssueChanges(array $issue, CarbonImmutable $date, CarbonImmutable $previousDate, CarbonImmutable $created, array $completedLabels): array
+    private function dailyIssueChanges(array $issue, array $labels, CarbonImmutable $date, CarbonImmutable $previousDate, CarbonImmutable $created, array $completedLabels): array
     {
         $events = [];
-        $labels = $this->labelsAt($issue, $date);
         $previousLabels = $created->eq($date) ? [] : $this->labelsAt($issue, $previousDate);
 
         if ($created->eq($date)) {
@@ -290,10 +305,13 @@ class BurndownCalculator
      */
     private function isCompletedAt(array $issue, CarbonImmutable $date, array $completedLabels): bool
     {
-        $closedAt = isset($issue['closed_at']) ? CarbonImmutable::parse($issue['closed_at'])->startOfDay() : null;
-
-        return ($closedAt && $closedAt->lte($date))
+        return $this->isClosedAt($issue, $date)
             || $this->hasLabel($this->labelsAt($issue, $date), $completedLabels);
+    }
+
+    private function isClosedAt(array $issue, CarbonImmutable $date): bool
+    {
+        return isset($issue['closed_at']) && CarbonImmutable::parse($issue['closed_at'])->startOfDay()->lte($date);
     }
 
     /**

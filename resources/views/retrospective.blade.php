@@ -11,7 +11,7 @@
         <section class="card">
             <form method="get" action="{{ route('retrospective.index') }}">
                 <fieldset>
-                    <legend>Select up to three past milestones</legend>
+                    <legend>Select past milestones</legend>
                     <div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0">
                         @foreach($milestones as $milestone)
                             <label>
@@ -23,6 +23,7 @@
                     </div>
                 </fieldset>
                 <button class="primary" type="submit">Compare milestones</button>
+                <button class="primary" type="submit" name="all" value="1">Compare all past milestones</button>
             </form>
         </section>
     @elseif(!$error)

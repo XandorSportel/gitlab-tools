@@ -34,7 +34,11 @@
             </div>
         @endunless
         <div class="chart-wrap"><svg id="burndown" class="chart" role="img" aria-label="Burndown chart"></svg></div>
-        <div class="legend"><span><i class="dot" style="background:#6d45e6"></i>Actual remaining</span><span><i class="dot" style="background:#c8cedb"></i>Ideal trajectory</span></div>
+        <div class="legend" style="flex-wrap:wrap;overflow-wrap:anywhere"><span><i class="dot" style="background:#6d45e6"></i>Actual remaining</span><span><i class="dot" style="background:#c8cedb"></i>Ideal trajectory</span>
+            @foreach($chart['labelLines'] as $line)
+                <span><i class="dot" data-line-color style="background:hsl({{ (168 + $loop->index * 137) % 360 }} 72% 38%)"></i>{{ $line['label'] }}</span>
+            @endforeach
+        </div>
     </section>
     <section class="card issues">
         <h3 class="section-title">Completed by assignee</h3>
@@ -54,6 +58,9 @@
                 @foreach($chart['dailyChanges'] as $day => $changes)
                     <div data-day-details="{{ $day }}" @if(!$loop->last) hidden @endif>
                         <p>Actual remaining: {{ $chart['actual'][$day] }}</p>
+                        @foreach($chart['labelLines'] as $line)
+                            <p>{{ $line['label'] }} remaining: {{ $line['values'][$day] }}</p>
+                        @endforeach
                         @forelse($changes as $change)
                             @php($changedIssue = $issues[$change['issue']])
                             <div class="issue">
@@ -101,7 +108,7 @@
 @push('scripts')
 <script>
 (() => {
-  const data = {{ Illuminate\Support\Js::from(\Illuminate\Support\Arr::only($chart, ['labels', 'ideal', 'actual', 'workingDays'])) }};
+  const data = {{ Illuminate\Support\Js::from(\Illuminate\Support\Arr::only($chart, ['labels', 'ideal', 'actual', 'workingDays', 'labelLines'])) }};
   const svg = document.getElementById('burndown');
   const daySelect = document.getElementById('burndown-day');
   const dayDetails = document.querySelectorAll('[data-day-details]');
@@ -120,9 +127,10 @@
       daySelect.focus();
     }
   });
+  const colors = Array.from(document.querySelectorAll('[data-line-color]'), dot => dot.style.backgroundColor);
   const draw = () => {
     const w = svg.clientWidth || 900, h = 390, pad = {l:48,r:18,t:32,b:45};
-    const max = Math.max(1, ...data.ideal, ...data.actual.filter(v => v !== null));
+    const max = Math.max(1, ...data.ideal, ...data.actual, ...data.labelLines.map(line => Math.max(0, ...line.values)));
     const x = i => pad.l + i * (w-pad.l-pad.r) / Math.max(1,data.labels.length-1);
     const y = v => pad.t + (max-v) * (h-pad.t-pad.b) / max;
     const path = vals => vals.map((v,i) => v===null ? null : `${i && vals[i-1]!==null?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(' ');
@@ -138,6 +146,14 @@
     for(let i=0;i<=4;i++){ const value=max*(1-i/4), yy=pad.t+i*(h-pad.t-pad.b)/4; html+=`<line x1="${pad.l}" y1="${yy}" x2="${w-pad.r}" y2="${yy}" stroke="#e9ecf2"/><text x="${pad.l-10}" y="${yy+4}" text-anchor="end" fill="#7a8497" font-size="11">${Math.round(value*10)/10}</text>` }
     const ticks = Math.min(6,data.labels.length); for(let t=0;t<ticks;t++){const i=Math.round(t*(data.labels.length-1)/Math.max(1,ticks-1));html+=`<text x="${x(i)}" y="${h-16}" text-anchor="middle" fill="#7a8497" font-size="11">${data.labels[i]}</text>`}
     html += `<path d="${path(data.ideal)}" fill="none" stroke="#c8cedb" stroke-width="2" stroke-dasharray="6 6"/><path d="${path(data.actual)}" fill="none" stroke="#6d45e6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    data.labelLines.forEach(({values}, index) => {
+      html += `<path d="${path(values)}" fill="none" stroke="${colors[index]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      values.forEach((value, day) => {
+        if (value !== null) {
+          html += `<circle data-chart-day="${day}" cx="${x(day)}" cy="${y(value)}" r="4" fill="${colors[index]}" style="cursor:pointer"><title>${data.labels[day]}: ${value}</title></circle>`;
+        }
+      });
+    });
     data.actual.forEach((v, i) => {
       if (v !== null) {
         html += `<g data-chart-day="${i}" style="cursor:pointer">

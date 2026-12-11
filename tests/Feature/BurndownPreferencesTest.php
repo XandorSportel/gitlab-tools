@@ -31,6 +31,8 @@ class BurndownPreferencesTest extends TestCase
             ]),
             'https://gitlab.example.com/api/v4/projects/123/issues/7/resource_label_events?*' => Http::response([
                 ['created_at' => '2026-11-23', 'action' => 'add', 'label' => ['name' => 'SP-5']],
+                ['created_at' => '2026-11-24', 'action' => 'add', 'label' => ['name' => 'Review']],
+                ['created_at' => '2026-11-25', 'action' => 'remove', 'label' => ['name' => 'Review']],
             ]),
         ]);
 
@@ -43,12 +45,18 @@ class BurndownPreferencesTest extends TestCase
             ->assertSeeHtml('<span>Ideal remaining today</span><strong>2</strong>');
 
         $this->from($settings)->patch(route('settings.burndown.update'), [
-            'workdays' => [1, 2, 3, 4, 5], 'completed_labels' => 'Done', 'hide_chart_text' => '1',
+            'workdays' => [1, 2, 3, 4, 5], 'completed_labels' => 'Done', 'line_labels' => 'Review, , review, Done', 'hide_chart_text' => '1',
         ])->assertRedirect($settings);
 
         $this->assertTrue($user->fresh()->burndown_hide_chart_text);
         $this->get($chart)
             ->assertOk()
+            ->assertViewHas('chart', fn (array $chart): bool => $chart['actual'] === [5.0, 5.0, 5.0, null, null]
+                && $chart['labelLines'] === [
+                    ['label' => 'Review', 'values' => [5.0, 0, 5.0, null, null]],
+                    ['label' => 'Done', 'values' => [5.0, 5.0, 5.0, null, null]],
+                ])
+            ->assertSeeText('Review remaining: 0')
             ->assertDontSeeText('Daily remaining work compared with the ideal trajectory.')
             ->assertDontSeeText('Working days')
             ->assertDontSeeText('Completion labels')
@@ -56,6 +64,7 @@ class BurndownPreferencesTest extends TestCase
             ->assertSeeInOrder(['All milestones', 'Measure by', 'Initial scope', 'Burndown trajectory', 'id="burndown"', 'Daily changes'], false);
 
         $this->delete(route('settings.burndown.reset'))->assertRedirect($settings);
+        $this->assertNull($user->fresh()->burndown_line_labels);
         $this->assertFalse($user->fresh()->burndown_hide_chart_text);
         $this->get($chart)->assertSeeText('Daily remaining work compared with the ideal trajectory.');
     }
