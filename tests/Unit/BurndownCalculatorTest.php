@@ -189,4 +189,30 @@ class BurndownCalculatorTest extends TestCase
         $this->assertSame([['issue' => 0, 'events' => ['Label added: In MR']]], $result['dailyChanges'][2]);
         $this->assertSame([['issue' => 0, 'events' => ['Label removed: In MR']]], $result['dailyChanges'][4]);
     }
+
+    public function test_moving_an_issue_from_in_mr_to_done_does_not_increase_the_in_mr_line(): void
+    {
+        CarbonImmutable::setTestNow('2026-11-05');
+        $result = (new BurndownCalculator)->calculate(
+            ['start_date' => '2026-11-01', 'due_date' => '2026-11-05'],
+            [[
+                'created_at' => '2026-10-30T09:00:00Z',
+                'closed_at' => null,
+                'state' => 'opened',
+                'labels' => ['SP-5', 'Done'],
+                'label_events' => [
+                    ['action' => 'add', 'label' => ['name' => 'SP-5'], 'created_at' => '2026-10-30T09:00:00Z'],
+                    ['action' => 'add', 'label' => ['name' => 'In MR'], 'created_at' => '2026-11-03T09:00:00Z'],
+                    ['action' => 'add', 'label' => ['name' => 'Done'], 'created_at' => '2026-11-05T09:00:00Z'],
+                    ['action' => 'remove', 'label' => ['name' => 'In MR'], 'created_at' => '2026-11-05T09:00:00Z'],
+                ],
+            ]],
+            'story_points',
+            ['Done'],
+            lineLabels: ['In MR'],
+        );
+
+        $this->assertSame([5.0, 5.0, 5.0, 5.0, 0], $result['actual']);
+        $this->assertSame([['label' => 'In MR', 'values' => [5.0, 5.0, 0, 0, 0]]], $result['labelLines']);
+    }
 }

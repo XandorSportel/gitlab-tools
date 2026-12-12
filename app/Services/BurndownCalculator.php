@@ -205,11 +205,9 @@ class BurndownCalculator
                 }
 
                 $issueLabels = $this->labelsAt($issue, $date);
-                if (! $this->isClosedAt($issue, $date)) {
+                if (! $this->isClosedAt($issue, $date) && ! $this->hasLabel($issueLabels, $completedLabels)) {
                     $value = $metric === 'story_points' ? $this->storyPoints($issueLabels) : $this->value($issue, $metric);
-                    if (! $this->hasLabel($issueLabels, $completedLabels)) {
-                        $remainingOnDate += $value;
-                    }
+                    $remainingOnDate += $value;
                     foreach ($lineLabels as $key => $label) {
                         if (! $this->hasLabel($issueLabels, [$label])) {
                             $labelLines[$key]['values'][$day] += $value;

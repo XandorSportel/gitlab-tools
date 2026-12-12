@@ -51,7 +51,7 @@
         <div style="margin:16px 0">
             <label for="line_labels">Burndown lines per label</label>
             <input id="line_labels" name="line_labels" maxlength="1000" value="{{ old('line_labels', implode(', ', $lineLabels)) }}" aria-describedby="line-labels-help">
-            <p id="line-labels-help" class="section-copy">Enter comma-separated labels for extra lines. Each line shows open work without that label. Leave blank to hide extra lines.</p>
+            <p id="line-labels-help" class="section-copy">Enter comma-separated labels for extra lines. Each line shows remaining work that has yet to reach that label. Closed issues and issues with a completion label are excluded. Leave blank to hide extra lines.</p>
         </div>
         <input type="hidden" name="hide_chart_text" value="0">
         <label class="mb-4">
