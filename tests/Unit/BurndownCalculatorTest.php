@@ -156,11 +156,34 @@ class BurndownCalculatorTest extends TestCase
             ['In MR'],
         );
 
-        $this->assertSame(0.0, $result['initial']);
+        $this->assertSame(5.0, $result['initial']);
         $this->assertSame(5.0, $result['completed']);
         $this->assertSame(0, $result['remaining']);
-        $this->assertSame(5.0, $result['scope_added']);
-        $this->assertSame([0.0, 5.0, 5.0, 0, 0], $result['actual']);
+        $this->assertSame(0, $result['scope_added']);
+        $this->assertSame([5.0, 5.0, 5.0, 0, 0], $result['actual']);
+    }
+
+    public function test_burndown_backdates_only_the_first_estimate_to_issue_creation(): void
+    {
+        CarbonImmutable::setTestNow('2026-11-05');
+        $result = (new BurndownCalculator)->calculate(
+            ['start_date' => '2026-11-01', 'due_date' => '2026-11-05'],
+            [[
+                'created_at' => '2026-11-02',
+                'labels' => ['SP-8'],
+                'label_events' => [
+                    ['action' => 'add', 'label' => ['name' => 'SP-5'], 'created_at' => '2026-11-03'],
+                    ['action' => 'remove', 'label' => ['name' => 'SP-5'], 'created_at' => '2026-11-05'],
+                    ['action' => 'add', 'label' => ['name' => 'SP-8'], 'created_at' => '2026-11-05'],
+                ],
+            ]],
+            'story_points',
+            lineLabels: ['Review'],
+        );
+
+        $this->assertSame([0, 5.0, 5.0, 5.0, 8.0], $result['actual']);
+        $this->assertSame($result['actual'], $result['labelLines'][0]['values']);
+        $this->assertSame([['issue' => 0, 'events' => ['Story points: 0 → 5']]], $result['dailyChanges'][2]);
     }
 
     public function test_removed_completion_label_returns_work_to_remaining_scope(): void

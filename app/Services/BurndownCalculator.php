@@ -156,12 +156,15 @@ class BurndownCalculator
         }
 
         $today = CarbonImmutable::today();
+        $chartIssues = $metric === 'story_points'
+            ? array_map($this->backdateFirstEstimate(...), $issues)
+            : $issues;
         $totalAtEnd = array_sum(array_map(fn (array $issue) => $this->value($issue, $metric), $issues));
         $initial = array_sum(array_map(
             fn (array $issue) => CarbonImmutable::parse($issue['created_at'])->startOfDay()->lte($start)
                 ? $this->valueAtDate($issue, $metric, $start)
                 : 0,
-            $issues
+            $chartIssues
         ));
 
         $labels = $actual = $ideal = $dailyChanges = $workingDays = [];
@@ -206,7 +209,7 @@ class BurndownCalculator
 
                 $issueLabels = $this->labelsAt($issue, $date);
                 if (! $this->isClosedAt($issue, $date) && ! $this->hasLabel($issueLabels, $completedLabels)) {
-                    $value = $metric === 'story_points' ? $this->storyPoints($issueLabels) : $this->value($issue, $metric);
+                    $value = $this->valueAtDate($chartIssues[$index], $metric, $date);
                     $remainingOnDate += $value;
                     foreach ($lineLabels as $key => $label) {
                         if (! $this->hasLabel($issueLabels, [$label])) {
@@ -237,6 +240,19 @@ class BurndownCalculator
             'scope_added' => max(0, $totalAtEnd - $initial),
             'metric' => $metric,
         ];
+    }
+
+    private function backdateFirstEstimate(array $issue): array
+    {
+        foreach ($issue['label_events'] ?? [] as $index => $event) {
+            if ($event['action'] === 'add' && preg_match(self::STORY_POINT_LABEL, $event['label']['name'] ?? '')) {
+                $issue['label_events'][$index]['created_at'] = $issue['created_at'];
+
+                break;
+            }
+        }
+
+        return $issue;
     }
 
     /** @return list<string> */
