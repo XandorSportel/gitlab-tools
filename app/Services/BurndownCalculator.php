@@ -379,7 +379,7 @@ class BurndownCalculator
     /**
      * @param  array<int, string>  $labels
      */
-    private function storyPoints(array $labels): float
+    public function storyPoints(array $labels): float
     {
         foreach ($labels as $label) {
             if (preg_match(self::STORY_POINT_LABEL, $label, $matches) === 1) {

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\BurndownCalculator;
-use App\Services\GitLabClient;
+use App\Services\GitLabProject;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,12 +12,12 @@ use Throwable;
 
 class BurndownController extends Controller
 {
-    public function index(Request $request): View
+    public function index(GitLabProject $gitLab): View
     {
         $milestones = [];
 
         try {
-            $milestones = $this->client()->milestones($this->project());
+            $milestones = $gitLab->client()->milestones($gitLab->project());
         } catch (Throwable $e) {
             return view('burndown', compact('milestones'))->with('error', $e->getMessage());
         }
@@ -25,7 +25,7 @@ class BurndownController extends Controller
         return view('burndown', compact('milestones'));
     }
 
-    public function show(Request $request, int $milestone, BurndownCalculator $calculator): View|RedirectResponse
+    public function show(Request $request, int $milestone, BurndownCalculator $calculator, GitLabProject $gitLab): View|RedirectResponse
     {
         $requestedMetric = $request->string('metric')->toString();
         $metric = in_array($requestedMetric, ['count', 'weight', 'story_points'], true)
@@ -33,9 +33,9 @@ class BurndownController extends Controller
             : 'count';
 
         try {
-            $client = $this->client();
-            $milestoneData = $client->milestone($this->project(), $milestone);
-            $issues = $this->issuesWithHistory($client, $milestone);
+            $client = $gitLab->client();
+            $milestoneData = $client->milestone($gitLab->project(), $milestone);
+            $issues = $gitLab->issuesWithHistory($milestone);
             $burndownSettings = $request->user()->burndownSettings();
             $chart = $calculator->calculate(
                 $milestoneData,
@@ -55,7 +55,7 @@ class BurndownController extends Controller
         return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee'));
     }
 
-    public function retrospective(Request $request, BurndownCalculator $calculator): View
+    public function retrospective(Request $request, BurndownCalculator $calculator, GitLabProject $gitLab): View
     {
         $validated = $request->validate([
             'all' => ['sometimes', 'boolean'],
@@ -68,9 +68,9 @@ class BurndownController extends Controller
         $settings = $request->user()->burndownSettings();
 
         try {
-            $client = $this->client();
+            $client = $gitLab->client();
             $today = CarbonImmutable::today()->toDateString();
-            $milestones = array_filter($client->milestones($this->project()), fn (array $milestone): bool => isset($milestone['start_date'], $milestone['due_date'])
+            $milestones = array_filter($client->milestones($gitLab->project()), fn (array $milestone): bool => isset($milestone['start_date'], $milestone['due_date'])
                 && $milestone['start_date'] <= $milestone['due_date']
                 && $milestone['due_date'] < $today
             );
@@ -84,7 +84,7 @@ class BurndownController extends Controller
                 }
 
                 try {
-                    $issues = $this->issuesWithHistory($client, (int) $milestone['id']);
+                    $issues = $gitLab->issuesWithHistory((int) $milestone['id']);
                     $rows[] = [
                         'milestone' => $milestone,
                         'points' => $calculator->retrospective($milestone, $issues, $settings['completedLabels']),
@@ -105,57 +105,5 @@ class BurndownController extends Controller
         }
 
         return view('retrospective', compact('milestones', 'rows', 'selected', 'settings', 'error'));
-    }
-
-    private function issuesWithHistory(GitLabClient $client, int $milestone): array
-    {
-        $project = $this->project();
-        $issues = array_filter(
-            $client->milestoneIssues($project, $milestone, cached: true),
-            fn (array $issue): bool => ! $this->hasConfiguredLabel($issue, config('services.gitlab.ignored_issue_labels')),
-        );
-
-        return array_map(function (array $issue) use ($client, $project): array {
-            $issue['label_events'] = $client->issueLabelEvents($project, $issue['iid'], $issue['updated_at'] ?? null);
-
-            return $issue;
-        }, array_values($issues));
-    }
-
-    private function client(): GitLabClient
-    {
-        $url = config('services.gitlab.url');
-        $token = config('services.gitlab.token');
-        if (! $token) {
-            throw new \RuntimeException('GITLAB_TOKEN is not configured in the environment.');
-        }
-
-        return new GitLabClient($url, $token);
-    }
-
-    private function project(): string
-    {
-        $project = config('services.gitlab.project');
-        if (! $project) {
-            throw new \RuntimeException('GITLAB_PROJECT is not configured in the environment.');
-        }
-
-        return $project;
-    }
-
-    /**
-     * @param  array<int, string>  $configuredLabels
-     */
-    private function hasConfiguredLabel(array $issue, array $configuredLabels): bool
-    {
-        $issueLabels = array_map(mb_strtolower(...), $issue['labels'] ?? []);
-
-        foreach ($configuredLabels as $configuredLabel) {
-            if (in_array(mb_strtolower($configuredLabel), $issueLabels, true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

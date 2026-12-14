@@ -2,7 +2,14 @@
 
 use App\Http\Controllers\DiscordPlanningController;
 use App\Http\Middleware\AuthenticateDiscordBot;
+use App\Http\Middleware\AuthenticateMcpToken;
+use App\Mcp\Servers\GitLabToolsServer;
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
+
+Mcp::web('mcp', GitLabToolsServer::class)
+    ->middleware(['throttle:120,1', AuthenticateMcpToken::class, 'throttle:60,1,mcp-user'])
+    ->name('api.mcp');
 
 Route::get('v1/issues/lookup', [DiscordPlanningController::class, 'lookup'])
     ->middleware('throttle:30,1')->name('api.issues.lookup');

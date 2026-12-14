@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BurndownController;
 use App\Http\Controllers\DiscordAccountController;
+use App\Http\Controllers\McpConnectionController;
 use App\Http\Controllers\PlanningBoardController;
 use App\Http\Controllers\PlanningController;
 use App\Services\AdminAccess;
@@ -82,6 +83,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/discord/callback', [DiscordAccountController::class, 'callback'])->name('profile.discord.callback');
     Route::delete('/profile/discord', [DiscordAccountController::class, 'disconnect'])->name('profile.discord.disconnect');
     Route::get('/settings', [AccountController::class, 'settings'])->name('settings');
+    Route::get('/settings/mcp', [McpConnectionController::class, 'show'])->name('settings.mcp.show');
+    Route::post('/settings/mcp', [McpConnectionController::class, 'store'])
+        ->middleware('throttle:6,1')->name('settings.mcp.store');
+    Route::delete('/settings/mcp', [McpConnectionController::class, 'destroy'])->name('settings.mcp.destroy');
     Route::patch('/settings/planning', [AccountController::class, 'updatePlanningSettings'])
         ->can('view planning')->name('settings.planning.update');
     Route::patch('/settings/burndown', [AccountController::class, 'updateBurndownSettings'])->name('settings.burndown.update');
