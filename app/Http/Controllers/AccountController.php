@@ -101,6 +101,8 @@ class AccountController extends Controller
         $data = $request->validate([
             'workdays' => ['required', 'array', 'min:1', 'max:7'],
             'workdays.*' => ['required', 'integer', 'between:1,7', 'distinct'],
+            'days_off' => ['sometimes', 'array', 'list'],
+            'days_off.*' => ['nullable', 'date_format:Y-m-d'],
             'completed_labels' => ['present', 'nullable', 'string', 'max:1000'],
             'line_labels' => ['nullable', 'string', 'max:1000'],
             'hide_chart_text' => ['sometimes', 'boolean'],
@@ -108,6 +110,11 @@ class AccountController extends Controller
 
         $user = $request->user();
         $user->burndown_workdays = array_values(array_map(intval(...), $data['workdays']));
+        if (isset($data['days_off'])) {
+            $daysOff = array_values(array_unique(array_filter($data['days_off'], is_string(...))));
+            sort($daysOff, SORT_STRING);
+            $user->burndown_days_off = $daysOff;
+        }
         $user->burndown_completed_labels = array_values(array_filter(
             array_map('trim', explode(',', $data['completed_labels'] ?? '')),
             fn (string $label): bool => $label !== '',
@@ -132,6 +139,7 @@ class AccountController extends Controller
     {
         $user = $request->user();
         $user->burndown_workdays = null;
+        $user->burndown_days_off = null;
         $user->burndown_completed_labels = null;
         $user->burndown_line_labels = null;
         $user->burndown_hide_chart_text = false;

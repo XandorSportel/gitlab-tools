@@ -44,6 +44,7 @@ class BurndownController extends Controller
                 $burndownSettings['completedLabels'],
                 $burndownSettings['workdays'],
                 $burndownSettings['lineLabels'],
+                $burndownSettings['daysOff'],
             );
             $completedByAssignee = $calculator->completedByAssignee($issues, $burndownSettings['completedLabels']);
         } catch (Throwable $e) {

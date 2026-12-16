@@ -63,7 +63,29 @@ class BurndownPreferencesTest extends TestCase
             ->assertSeeHtml('<span>Ideal remaining today</span><strong>2</strong>')
             ->assertSeeInOrder(['All milestones', 'Measure by', 'Initial scope', 'Burndown trajectory', 'id="burndown"', 'Daily changes'], false);
 
+        $this->from($settings)->patch(route('settings.burndown.update'), [
+            'workdays' => [1, 2, 3, 4, 5],
+            'completed_labels' => 'Done',
+            'days_off' => ['2026-11-25', '2026-11-24', '2026-11-25', ''],
+        ])->assertRedirect($settings);
+
+        $this->assertSame(['2026-11-24', '2026-11-25'], $user->fresh()->burndown_days_off);
+        $this->get($settings)
+            ->assertOk()
+            ->assertSeeHtml('value="2026-11-24"')
+            ->assertSeeHtml('value="2026-11-25"');
+        $this->get($chart)->assertViewHas('chart', fn (array $chart): bool => $chart['workingDays'] === [true, false, false, true, true]
+            && $chart['ideal'] === [5.0, 5.0, 5.0, 2.5, 0.0]
+            && $chart['actual'] === [5.0, 5.0, 5.0, null, null]);
+
+        $this->from($settings)->patch(route('settings.burndown.update'), [
+            'workdays' => [1, 2, 3, 4, 5],
+            'completed_labels' => 'Done',
+            'days_off' => ['2026-02-30'],
+        ])->assertSessionHasErrors('days_off.0');
+
         $this->delete(route('settings.burndown.reset'))->assertRedirect($settings);
+        $this->assertNull($user->fresh()->burndown_days_off);
         $this->assertNull($user->fresh()->burndown_line_labels);
         $this->assertFalse($user->fresh()->burndown_hide_chart_text);
         $this->get($chart)->assertSeeText('Daily remaining work compared with the ideal trajectory.');

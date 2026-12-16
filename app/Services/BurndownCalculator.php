@@ -146,8 +146,9 @@ class BurndownCalculator
      * @param  array<int, string>  $completedLabels
      * @param  list<int>  $workdays
      * @param  list<string>  $lineLabels
+     * @param  list<string>  $daysOff
      */
-    public function calculate(array $milestone, array $issues, string $metric = 'count', array $completedLabels = [], array $workdays = [1, 2, 3, 4, 5, 6, 7], array $lineLabels = []): array
+    public function calculate(array $milestone, array $issues, string $metric = 'count', array $completedLabels = [], array $workdays = [1, 2, 3, 4, 5, 6, 7], array $lineLabels = [], array $daysOff = []): array
     {
         $start = $this->date($milestone['start_date'] ?? null, 'The milestone needs a start date.');
         $due = $this->date($milestone['due_date'] ?? null, 'The milestone needs a due date.');
@@ -169,16 +170,19 @@ class BurndownCalculator
 
         $labels = $actual = $ideal = $dailyChanges = $workingDays = [];
         $labelLines = array_map(fn (string $label): array => ['label' => $label, 'values' => []], $lineLabels);
+        $daysOffByDate = array_fill_keys($daysOff, true);
+        $isWorkday = fn (CarbonImmutable $date): bool => in_array($date->dayOfWeekIso, $workdays, true)
+            && ! isset($daysOffByDate[$date->toDateString()]);
         $plannedWorkdays = 0;
         for ($date = $start->addDay(); $date->lte($due); $date = $date->addDay()) {
-            if (in_array($date->dayOfWeekIso, $workdays, true)) {
+            if ($isWorkday($date)) {
                 $plannedWorkdays++;
             }
         }
 
         $elapsedWorkdays = 0;
         for ($date = $start; $date->lte($due); $date = $date->addDay()) {
-            $isWorkingDay = in_array($date->dayOfWeekIso, $workdays, true);
+            $isWorkingDay = $isWorkday($date);
             $workingDays[] = $isWorkingDay;
             if ($date->gt($start) && $date->lte($due) && $isWorkingDay) {
                 $elapsedWorkdays++;

@@ -48,6 +48,19 @@
                 </label>
             @endforeach
         </fieldset>
+        <fieldset id="burndown-days-off" style="margin-top:16px">
+            <legend>Days off</legend>
+            <p id="days-off-help" class="section-copy">Choose individual dates to exclude from the ideal burndown.</p>
+            <div data-date-rows>
+                @foreach(array_filter((array) old('days_off', $daysOff), 'is_string') ?: [''] as $date)
+                    <div class="mb-2 flex flex-wrap items-center gap-2" data-date-row>
+                        <input class="w-auto!" type="date" name="days_off[]" value="{{ $date }}" aria-label="Day off" aria-describedby="days-off-help">
+                        <button class="button secondary" type="button" data-remove-date>Remove</button>
+                    </div>
+                @endforeach
+            </div>
+            <button class="button secondary" type="button" data-add-date>Add date</button>
+        </fieldset>
         <div style="margin:16px 0">
             <label for="completed_labels">Completion labels</label>
             <input id="completed_labels" name="completed_labels" maxlength="1000" value="{{ old('completed_labels', implode(', ', $completedLabels)) }}" aria-describedby="completed-labels-help">
@@ -65,7 +78,7 @@
         </label>
         <button type="submit" class="primary">Save burndown preferences</button>
     </form>
-    @if($personalWorkdays || $personalLabels || $lineLabels || $hideChartText)
+    @if($personalWorkdays || $personalLabels || $lineLabels || $hideChartText || $daysOff)
         <form method="post" action="{{ route('settings.burndown.reset') }}" style="margin-top:12px">
             @csrf
             @method('DELETE')
@@ -76,4 +89,35 @@
 @can('view planning')
     @include('account.planning-settings', ['milestones' => $planningMilestones, 'error' => $planningError])
 @endcan
+<script>
+    const daysOff = document.querySelector('#burndown-days-off');
+    const dateRows = daysOff.querySelector('[data-date-rows]');
+    const addDate = daysOff.querySelector('[data-add-date]');
+
+    addDate.addEventListener('click', () => {
+        const row = dateRows.firstElementChild.cloneNode(true);
+        const input = row.querySelector('input');
+        input.value = '';
+        dateRows.append(row);
+        input.focus();
+    });
+
+    dateRows.addEventListener('click', (event) => {
+        const removeDate = event.target.closest('[data-remove-date]');
+        if (!removeDate) {
+            return;
+        }
+
+        const row = removeDate.closest('[data-date-row]');
+        if (dateRows.children.length === 1) {
+            const input = row.querySelector('input');
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        row.remove();
+        addDate.focus();
+    });
+</script>
 @endsection

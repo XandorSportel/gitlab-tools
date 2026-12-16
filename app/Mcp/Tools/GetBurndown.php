@@ -40,6 +40,7 @@ class GetBurndown extends Tool
                 $settings['completedLabels'],
                 $settings['workdays'],
                 $settings['lineLabels'],
+                $settings['daysOff'],
             ),
         ]);
     }
