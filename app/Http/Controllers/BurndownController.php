@@ -52,8 +52,9 @@ class BurndownController extends Controller
         }
 
         $healthCheck = $calculator->healthCheck($issues, $burndownSettings['completedLabels']);
+        $openIssuesByAssignee = $calculator->openIssuesByAssignee($issues, $burndownSettings['openIssueLabels'], $burndownSettings['completedLabels']);
 
-        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee'));
+        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee', 'openIssuesByAssignee'));
     }
 
     public function retrospective(Request $request, BurndownCalculator $calculator, GitLabProject $gitLab): View

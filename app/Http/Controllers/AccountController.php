@@ -105,6 +105,7 @@ class AccountController extends Controller
             'days_off.*' => ['nullable', 'date_format:Y-m-d'],
             'completed_labels' => ['present', 'nullable', 'string', 'max:1000'],
             'line_labels' => ['nullable', 'string', 'max:1000'],
+            'open_issue_labels' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'hide_chart_text' => ['sometimes', 'boolean'],
         ]);
 
@@ -119,14 +120,10 @@ class AccountController extends Controller
             array_map('trim', explode(',', $data['completed_labels'] ?? '')),
             fn (string $label): bool => $label !== '',
         ));
-        $lineLabels = [];
-        foreach (explode(',', $data['line_labels'] ?? '') as $label) {
-            $label = trim($label);
-            if ($label !== '') {
-                $lineLabels[mb_strtolower($label)] ??= $label;
-            }
+        $user->burndown_line_labels = $this->parseDistinctLabels($data['line_labels'] ?? '');
+        if (array_key_exists('open_issue_labels', $data)) {
+            $user->burndown_open_issue_labels = $this->parseDistinctLabels($data['open_issue_labels'] ?? '');
         }
-        $user->burndown_line_labels = array_values($lineLabels);
         if (isset($data['hide_chart_text'])) {
             $user->burndown_hide_chart_text = (bool) $data['hide_chart_text'];
         }
@@ -142,9 +139,24 @@ class AccountController extends Controller
         $user->burndown_days_off = null;
         $user->burndown_completed_labels = null;
         $user->burndown_line_labels = null;
+        $user->burndown_open_issue_labels = null;
         $user->burndown_hide_chart_text = false;
         $user->save();
 
         return back()->with('status', 'Project defaults restored.');
+    }
+
+    /** @return list<string> */
+    private function parseDistinctLabels(string $input): array
+    {
+        $labels = [];
+        foreach (explode(',', $input) as $label) {
+            $label = trim($label);
+            if ($label !== '') {
+                $labels[mb_strtolower($label)] ??= $label;
+            }
+        }
+
+        return array_values($labels);
     }
 }

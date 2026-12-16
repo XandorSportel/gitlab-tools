@@ -20,7 +20,7 @@ class User extends Authenticatable
         5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday',
     ];
 
-    /** @return array{workdays: list<int>, daysOff: list<string>, completedLabels: list<string>, lineLabels: list<string>, personalWorkdays: bool, personalLabels: bool, hideChartText: bool} */
+    /** @return array{workdays: list<int>, daysOff: list<string>, completedLabels: list<string>, lineLabels: list<string>, openIssueLabels: list<string>, personalWorkdays: bool, personalLabels: bool, hideChartText: bool} */
     public function burndownSettings(): array
     {
         return [
@@ -28,6 +28,7 @@ class User extends Authenticatable
             'daysOff' => $this->burndown_days_off ?? [],
             'completedLabels' => $this->burndown_completed_labels ?? config('services.gitlab.completed_labels'),
             'lineLabels' => $this->burndown_line_labels ?? [],
+            'openIssueLabels' => $this->burndown_open_issue_labels ?? [],
             'personalWorkdays' => $this->burndown_workdays !== null,
             'personalLabels' => $this->burndown_completed_labels !== null,
             'hideChartText' => $this->burndown_hide_chart_text ?? false,
@@ -56,6 +57,7 @@ class User extends Authenticatable
             'burndown_days_off' => 'array',
             'burndown_completed_labels' => 'array',
             'burndown_line_labels' => 'array',
+            'burndown_open_issue_labels' => 'array',
             'burndown_hide_chart_text' => 'boolean',
             'planning_milestone_id' => 'integer',
         ];

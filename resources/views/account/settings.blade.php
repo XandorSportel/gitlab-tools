@@ -71,6 +71,11 @@
             <input id="line_labels" name="line_labels" maxlength="1000" value="{{ old('line_labels', implode(', ', $lineLabels)) }}" aria-describedby="line-labels-help">
             <p id="line-labels-help" class="section-copy">Enter comma-separated labels for extra lines. Each line shows remaining work that has yet to reach that label. Closed issues and issues with a completion label are excluded. Leave blank to hide extra lines.</p>
         </div>
+        <div style="margin:16px 0">
+            <label for="open_issue_labels">Open issues by assignee labels</label>
+            <input id="open_issue_labels" name="open_issue_labels" maxlength="1000" value="{{ old('open_issue_labels', implode(', ', $openIssueLabels)) }}" aria-describedby="open-issue-labels-help">
+            <p id="open-issue-labels-help" class="section-copy">Enter comma-separated GitLab labels to show matching open issues by assignee on the burndown page.</p>
+        </div>
         <input type="hidden" name="hide_chart_text" value="0">
         <label class="mb-4">
             <input class="w-auto!" type="checkbox" name="hide_chart_text" value="1" @checked(old('hide_chart_text', $hideChartText))>
@@ -78,7 +83,7 @@
         </label>
         <button type="submit" class="primary">Save burndown preferences</button>
     </form>
-    @if($personalWorkdays || $personalLabels || $lineLabels || $hideChartText || $daysOff)
+    @if($personalWorkdays || $personalLabels || $lineLabels || $openIssueLabels || $hideChartText || $daysOff)
         <form method="post" action="{{ route('settings.burndown.reset') }}" style="margin-top:12px">
             @csrf
             @method('DELETE')

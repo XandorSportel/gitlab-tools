@@ -119,6 +119,41 @@ class BurndownCalculator
         return $dates === [] ? null : min($dates);
     }
 
+    public function openIssuesByAssignee(array $issues, array $openIssueLabels, array $completedLabels): array
+    {
+        $openIssues = [];
+
+        foreach ($issues as $issue) {
+            $labels = $issue['labels'] ?? [];
+            $matchingLabels = array_filter($openIssueLabels, fn (string $label): bool => $this->hasLabel($labels, [$label]));
+
+            if ($matchingLabels === [] || $this->isCompleted($issue, $completedLabels)) {
+                continue;
+            }
+
+            $assignees = $issue['assignees'] ?? (isset($issue['assignee']) ? [$issue['assignee']] : []);
+            $issueLink = [
+                'iid' => $issue['iid'],
+                'title' => $issue['title'],
+                'web_url' => $issue['web_url'],
+            ];
+            $points = $this->storyPoints($labels);
+
+            foreach ($assignees ?: [['id' => 'unassigned', 'name' => 'Unassigned']] as $assignee) {
+                $key = $assignee['id'] ?? $assignee['name'];
+                $openIssues[$key] ??= ['name' => $assignee['name'], 'count' => 0, 'points' => 0.0, 'labels' => []];
+                $openIssues[$key]['count']++;
+                $openIssues[$key]['points'] += $points;
+
+                foreach ($matchingLabels as $label) {
+                    $openIssues[$key]['labels'][$label][] = $issueLink;
+                }
+            }
+        }
+
+        return $openIssues;
+    }
+
     /** @return array{missing: list<array>, conflicting: list<array>, openCompleted: list<array>} */
     public function healthCheck(array $issues, array $completedLabels): array
     {

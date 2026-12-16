@@ -16,12 +16,30 @@ class BurndownControllerTest extends TestCase
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(12, 0));
         $this->fakeGitLabSprint('2026-11-24', '2026-11-24');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create([
+            'burndown_line_labels' => ['Other'],
+            'burndown_open_issue_labels' => ['Doing', 'Review'],
+        ]))
             ->get(route('burndown.show', ['milestone' => 10]))
             ->assertOk()
             ->assertSeeTextInOrder(['Completed by assignee', 'Alex', '1 issue', '5 story points', 'Assigned story', 'Completed on 2026-11-22'])
             ->assertSeeTextInOrder(['Shared', '1 issue', '0 story points', 'Shared fix', 'Completed on 2026-11-23', 'Alex, Sam'])
-            ->assertSeeTextInOrder(['Unassigned', '1 issue', '2.5 story points', 'Unassigned fix', 'Completed on 2026-11-24']);
+            ->assertSeeTextInOrder(['Unassigned', '1 issue', '2.5 story points', 'Unassigned fix', 'Completed on 2026-11-24'])
+            ->assertSeeTextInOrder(['Completed by assignee', 'Open issues by assignee', 'Alex', '2 issues', '5.5 story points', 'Doing', 'Draft story', 'Review', 'Draft story', 'Draft plan', 'Sam', '1 issue', '3 story points', 'Doing', 'Draft story', 'Review', 'Draft story', 'Unassigned', '1 issue', '0 story points', 'Review', 'Draft fix'])
+            ->assertDontSeeHtml('<details open')
+            ->assertViewHas('openIssuesByAssignee', function (array $groups): bool {
+                $issueIdsByAssigneeAndLabel = [];
+
+                foreach ($groups as $group) {
+                    $issueIdsByAssigneeAndLabel[$group['name']] = array_map(fn (array $issues): array => array_column($issues, 'iid'), $group['labels']);
+                }
+
+                return $issueIdsByAssigneeAndLabel === [
+                    'Alex' => ['Doing' => [4], 'Review' => [4, 7]],
+                    'Sam' => ['Doing' => [4], 'Review' => [4]],
+                    'Unassigned' => ['Review' => [5]],
+                ];
+            });
     }
 
     public function test_retrospective_shows_only_work_completed_by_the_milestone_due_date(): void
@@ -94,9 +112,13 @@ class BurndownControllerTest extends TestCase
         $alex = ['id' => 1, 'name' => 'Alex'];
         $sam = ['id' => 2, 'name' => 'Sam'];
         $issues = [
-            ['iid' => 1, 'title' => 'Assigned story', 'state' => 'opened', 'labels' => ['SP-5', 'Done'], 'assignees' => [$alex]],
-            ['iid' => 2, 'title' => 'Shared fix', 'state' => 'closed', 'closed_at' => '2026-11-23', 'assignees' => [$alex, $sam]],
+            ['iid' => 1, 'title' => 'Assigned story', 'state' => 'opened', 'labels' => ['SP-5', 'Done', 'Doing'], 'assignees' => [$alex]],
+            ['iid' => 2, 'title' => 'Shared fix', 'state' => 'closed', 'closed_at' => '2026-11-23', 'labels' => ['Doing'], 'assignees' => [$alex, $sam]],
             ['iid' => 3, 'title' => 'Unassigned fix', 'state' => 'closed', 'closed_at' => $closedAt, 'labels' => ['SP-2.5']],
+            ['iid' => 4, 'title' => 'Draft story', 'state' => 'opened', 'labels' => ['doing', 'Review', 'SP-3'], 'assignees' => [$alex, $sam]],
+            ['iid' => 5, 'title' => 'Draft fix', 'state' => 'opened', 'labels' => ['Review']],
+            ['iid' => 6, 'title' => 'Untracked story', 'state' => 'opened', 'labels' => ['Other']],
+            ['iid' => 7, 'title' => 'Draft plan', 'state' => 'opened', 'labels' => ['Review', 'SP-2.5'], 'assignees' => [$alex]],
         ];
 
         Http::preventStrayRequests();
@@ -117,6 +139,10 @@ class BurndownControllerTest extends TestCase
             $project.'/issues/3/resource_label_events?*' => Http::response([
                 ['created_at' => '2026-11-20', 'action' => 'add', 'label' => ['name' => 'SP-2.5']],
             ]),
+            $project.'/issues/4/resource_label_events?*' => Http::response([]),
+            $project.'/issues/5/resource_label_events?*' => Http::response([]),
+            $project.'/issues/6/resource_label_events?*' => Http::response([]),
+            $project.'/issues/7/resource_label_events?*' => Http::response([]),
         ]);
     }
 }

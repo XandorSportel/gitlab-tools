@@ -50,6 +50,34 @@
         <h3 class="section-title">Completed by assignee</h3>
         <x-completed-by-assignee :groups="$completedByAssignee" />
     </section>
+    <section class="card issues">
+        <h3 class="section-title">Open issues by assignee</h3>
+        @forelse($openIssuesByAssignee as $group)
+            <details class="border-t border-[var(--line)] py-3">
+                <summary class="disclosure-summary cursor-pointer">
+                    <i class="fi fi-rr-angle-right disclosure-icon" aria-hidden="true"></i>
+                    {{ $group['name'] }}
+                    <span class="badge">{{ $group['count'] }} {{ $group['count'] === 1 ? 'issue' : 'issues' }}</span>
+                    <span class="badge">{{ $group['points'] }} story points</span>
+                </summary>
+                @foreach($group['labels'] as $label => $labelIssues)
+                    <h4>{{ $label }}</h4>
+                    @foreach($labelIssues as $issue)
+                        <div class="issue">
+                            <span class="muted">#{{ $issue['iid'] }}</span>
+                            <a href="{{ $issue['web_url'] }}" target="_blank" rel="noopener">{{ $issue['title'] }}</a>
+                        </div>
+                    @endforeach
+                @endforeach
+            </details>
+        @empty
+            @if($burndownSettings['openIssueLabels'] === [])
+                <p class="muted">Choose labels under <a href="{{ route('settings') }}#open_issue_labels">Open issues by assignee labels</a> in Settings.</p>
+            @else
+                <p class="muted">No open issues with the selected labels.</p>
+            @endif
+        @endforelse
+    </section>
     @if($chart['dailyChanges'] !== [])
         <section class="card issues">
             <h3 class="section-title">Daily changes</h3>
