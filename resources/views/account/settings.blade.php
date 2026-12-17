@@ -62,6 +62,12 @@
             <button class="button secondary" type="button" data-add-date>Add date</button>
         </fieldset>
         <div style="margin:16px 0">
+            <label for="soft_deadline">Soft deadline</label>
+            <input id="soft_deadline" name="soft_deadline" type="date" style="width:auto"
+                   value="{{ old('soft_deadline', $softDeadline) }}" aria-describedby="soft-deadline-help">
+            <p id="soft-deadline-help" class="section-copy">Show a vertical line when this date falls within the milestone. Leave blank to hide it.</p>
+        </div>
+        <div style="margin:16px 0">
             <label for="completed_labels">Completion labels</label>
             <input id="completed_labels" name="completed_labels" maxlength="1000" value="{{ old('completed_labels', implode(', ', $completedLabels)) }}" aria-describedby="completed-labels-help">
             <p id="completed-labels-help" class="section-copy">Separate GitLab labels with commas. Leave blank to count only closed issues as complete.</p>
@@ -83,7 +89,7 @@
         </label>
         <button type="submit" class="primary">Save burndown preferences</button>
     </form>
-    @if($personalWorkdays || $personalLabels || $lineLabels || $openIssueLabels || $hideChartText || $daysOff)
+    @if($personalWorkdays || $personalLabels || $lineLabels || $openIssueLabels || $hideChartText || $daysOff || $softDeadline)
         <form method="post" action="{{ route('settings.burndown.reset') }}" style="margin-top:12px">
             @csrf
             @method('DELETE')

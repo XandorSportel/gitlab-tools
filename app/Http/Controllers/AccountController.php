@@ -103,6 +103,7 @@ class AccountController extends Controller
             'workdays.*' => ['required', 'integer', 'between:1,7', 'distinct'],
             'days_off' => ['sometimes', 'array', 'list'],
             'days_off.*' => ['nullable', 'date_format:Y-m-d'],
+            'soft_deadline' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'completed_labels' => ['present', 'nullable', 'string', 'max:1000'],
             'line_labels' => ['nullable', 'string', 'max:1000'],
             'open_issue_labels' => ['sometimes', 'nullable', 'string', 'max:1000'],
@@ -115,6 +116,9 @@ class AccountController extends Controller
             $daysOff = array_values(array_unique(array_filter($data['days_off'], is_string(...))));
             sort($daysOff, SORT_STRING);
             $user->burndown_days_off = $daysOff;
+        }
+        if (array_key_exists('soft_deadline', $data)) {
+            $user->burndown_soft_deadline = $data['soft_deadline'];
         }
         $user->burndown_completed_labels = array_values(array_filter(
             array_map('trim', explode(',', $data['completed_labels'] ?? '')),
@@ -137,6 +141,7 @@ class AccountController extends Controller
         $user = $request->user();
         $user->burndown_workdays = null;
         $user->burndown_days_off = null;
+        $user->burndown_soft_deadline = null;
         $user->burndown_completed_labels = null;
         $user->burndown_line_labels = null;
         $user->burndown_open_issue_labels = null;

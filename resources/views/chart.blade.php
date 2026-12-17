@@ -44,6 +44,9 @@
             @foreach($chart['labelLines'] as $line)
                 <span><i class="dot" data-line-color style="background:hsl({{ (168 + $loop->index * 137) % 360 }} 72% 38%)"></i>{{ $line['label'] }}</span>
             @endforeach
+            @if($softDeadlineDay !== null)
+                <span><i class="dot" style="background:#c24132"></i>Soft deadline</span>
+            @endif
         </div>
     </section>
     <section class="card issues">
@@ -146,6 +149,7 @@
   const svg = document.getElementById('burndown');
   const chartWrap = svg.parentElement;
   const dayGuides = document.getElementById('burndown-day-guides');
+  const deadlineDay = {{ Illuminate\Support\Js::from($softDeadlineDay) }};
   const daySelect = document.getElementById('burndown-day');
   const dayDetails = document.querySelectorAll('[data-day-details]');
 
@@ -191,6 +195,10 @@
         const dayX = x(index);
         html += `<line x1="${dayX}" y1="${pad.t}" x2="${dayX}" y2="${h - pad.b}" stroke="#c8cedb" stroke-dasharray="2 4"/>`;
       });
+    }
+    if (deadlineDay !== null) {
+      const deadlineX = x(deadlineDay);
+      html += `<line x1="${deadlineX}" y1="${pad.t}" x2="${deadlineX}" y2="${h - pad.b}" stroke="#c24132" stroke-width="2" stroke-dasharray="6 4"><title>Soft deadline: ${data.labels[deadlineDay]}</title></line>`;
     }
     data.labels.forEach((label, index) => {
       if (index % labelStep === 0) {

@@ -47,12 +47,15 @@ class BurndownPreferencesTest extends TestCase
         $this->from($settings)->patch(route('settings.burndown.update'), [
             'workdays' => [1, 2, 3, 4, 5], 'completed_labels' => 'Done', 'line_labels' => 'Review, , review, Done', 'hide_chart_text' => '1',
             'open_issue_labels' => 'Doing, , doing, Ready',
+            'soft_deadline' => '2026-11-26',
         ])->assertRedirect($settings);
 
         $this->assertTrue($user->fresh()->burndown_hide_chart_text);
         $this->assertSame(['Doing', 'Ready'], $user->fresh()->burndown_open_issue_labels);
+        $this->assertSame('2026-11-26', $user->fresh()->burndown_soft_deadline->toDateString());
         $this->get($chart)
             ->assertOk()
+            ->assertViewHas('softDeadlineDay', 3)
             ->assertViewHas('chart', fn (array $chart): bool => $chart['actual'] === [5.0, 5.0, 5.0, null, null]
                 && $chart['labelLines'] === [
                     ['label' => 'Review', 'values' => [5.0, 0, 5.0, null, null]],
@@ -75,6 +78,7 @@ class BurndownPreferencesTest extends TestCase
         $this->get($settings)
             ->assertOk()
             ->assertSeeHtml('value="Doing, Ready"')
+            ->assertSeeHtml('value="2026-11-26"')
             ->assertSeeHtml('value="2026-11-24"')
             ->assertSeeHtml('value="2026-11-25"');
         $this->get($chart)->assertViewHas('chart', fn (array $chart): bool => $chart['workingDays'] === [true, false, false, true, true]
@@ -85,9 +89,18 @@ class BurndownPreferencesTest extends TestCase
             'workdays' => [1, 2, 3, 4, 5],
             'completed_labels' => 'Done',
             'days_off' => ['2026-02-30'],
-        ])->assertSessionHasErrors('days_off.0');
+            'soft_deadline' => '2026-02-30',
+        ])->assertSessionHasErrors(['days_off.0', 'soft_deadline']);
+
+        $this->from($settings)->patch(route('settings.burndown.update'), [
+            'workdays' => [1, 2, 3, 4, 5],
+            'completed_labels' => 'Done',
+            'soft_deadline' => '2026-11-28',
+        ])->assertRedirect($settings);
+        $this->get($chart)->assertViewHas('softDeadlineDay', fn (?int $day): bool => $day === null);
 
         $this->delete(route('settings.burndown.reset'))->assertRedirect($settings);
+        $this->assertNull($user->fresh()->burndown_soft_deadline);
         $this->assertNull($user->fresh()->burndown_days_off);
         $this->assertNull($user->fresh()->burndown_line_labels);
         $this->assertNull($user->fresh()->burndown_open_issue_labels);

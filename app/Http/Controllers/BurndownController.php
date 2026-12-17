@@ -53,8 +53,12 @@ class BurndownController extends Controller
 
         $healthCheck = $calculator->healthCheck($issues, $burndownSettings['completedLabels']);
         $openIssuesByAssignee = $calculator->openIssuesByAssignee($issues, $burndownSettings['openIssueLabels'], $burndownSettings['completedLabels']);
+        $softDeadline = $burndownSettings['softDeadline'];
+        $softDeadlineDay = $softDeadline !== null && $softDeadline >= $milestoneData['start_date'] && $softDeadline <= $milestoneData['due_date']
+            ? (int) CarbonImmutable::parse($milestoneData['start_date'])->diffInDays(CarbonImmutable::parse($softDeadline))
+            : null;
 
-        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee', 'openIssuesByAssignee'));
+        return view('chart', compact('milestoneData', 'issues', 'chart', 'metric', 'burndownSettings', 'healthCheck', 'completedByAssignee', 'openIssuesByAssignee', 'softDeadlineDay'));
     }
 
     public function retrospective(Request $request, BurndownCalculator $calculator, GitLabProject $gitLab): View
